@@ -15,10 +15,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
+      - name: Flutter (git clone; the runner has no unzip for flutter-action)
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch ${{ env.FLUTTER_VERSION }} https://github.com/flutter/flutter.git "$env:RUNNER_TEMPlutter"
+          "$env:RUNNER_TEMPlutterin" >> $env:GITHUB_PATH
       - run: flutter pub get
       - run: flutter test
       - run: flutter build windows --release
