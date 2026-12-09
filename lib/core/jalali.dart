@@ -31,3 +31,21 @@ String jalaliDateTime(String value) {
   final date = '${j[0]}/${two(j[1])}/${two(j[2])}';
   return m[4] == null ? date : '$date  ${m[4]}:${m[5]}';
 }
+
+/// Set by the app: true while the interface language is Persian, so dates are shown as Jalali instead of Gregorian.
+bool Function() jalaliOn = () => false;
+
+const jalaliMonthNames = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+const jalaliWeekdays = ['دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه', 'یکشنبه']; // DateTime.weekday 1 = Monday
+
+List<int> jalaliOf(DateTime t) => gregorianToJalali(t.year, t.month, t.day);
+
+/// A short date in the current language: 1405/09/18 in Persian, 2026-12-09 otherwise.
+String shortDate(DateTime t) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  if (jalaliOn()) {
+    final j = jalaliOf(t);
+    return '${j[0]}/${two(j[1])}/${two(j[2])}';
+  }
+  return '${t.year}-${two(t.month)}-${two(t.day)}';
+}

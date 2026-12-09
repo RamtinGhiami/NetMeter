@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'engine.dart';
+import 'jalali.dart';
 import 'huawei_client.dart';
 import 'platform_utils.dart';
 import 'store.dart';
@@ -86,7 +87,12 @@ extension EngineTools on Engine {
       from = DateTime(t.year, t.month, t.day + offset);
       final d = store.days[dayKey(from)];
       if (d != null) addDay(d);
-      title = '${weekdays[from.weekday - 1]}, ${from.day} ${short[from.month - 1]} ${from.year}';
+      if (jalaliOn()) {
+        final j = jalaliOf(from);
+        title = '${jalaliWeekdays[from.weekday - 1]}، ${j[2]} ${jalaliMonthNames[j[1] - 1]} ${j[0]}';
+      } else {
+        title = '${weekdays[from.weekday - 1]}, ${from.day} ${short[from.month - 1]} ${from.year}';
+      }
       for (var h = 0; h < 24; h++) {
         bars.add({'label': '$h', 'bytes': d?.hourly[h] ?? 0});
       }
@@ -104,9 +110,13 @@ extension EngineTools on Engine {
       for (var t = from; t.isBefore(end) && !t.isAfter(today); t = DateTime(t.year, t.month, t.day + 1)) {
         final d = store.days[dayKey(t)];
         if (d != null) addDay(d);
-        bars.add({'label': '${t.day}', 'bytes': d == null ? 0 : d.wanRx + d.wanTx});
+        bars.add({'label': '${jalaliOn() ? jalaliOf(t)[2] : t.day}', 'bytes': d == null ? 0 : d.wanRx + d.wanTx});
       }
-      title = reset == 1
+      final last = end.subtract(const Duration(days: 1));
+      final jf = jalaliOf(from), jl = jalaliOf(last);
+      title = jalaliOn()
+          ? '${jf[2]} ${jalaliMonthNames[jf[1] - 1]} تا ${jl[2]} ${jalaliMonthNames[jl[1] - 1]} ${jl[0]}'
+          : reset == 1
           ? '${months[from.month - 1]} ${from.year}'
           : '${short[from.month - 1]} ${from.day} to ${short[end.month - 1]} ${end.subtract(const Duration(days: 1)).day}, ${end.year}';
     }

@@ -83,7 +83,7 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
               children: [
                 if (message.date.isNotEmpty) ...[
                   Text(
-                    '${jalaliDateTime(message.date)}   (${message.date})',
+                    isFa ? '${jalaliDateTime(message.date)}   (${message.date})' : message.date,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 12),
@@ -211,7 +211,7 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
                                     ),
                                     if (message.date.isNotEmpty)
                                       Text(
-                                        jalaliDateTime(message.date),
+                                        isFa ? jalaliDateTime(message.date) : message.date,
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodySmall,

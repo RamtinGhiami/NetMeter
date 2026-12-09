@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../core/engine.dart';
+import '../core/jalali.dart';
 import '../core/engine_tools.dart';
 import '../core/web_server.dart';
 import 'theme.dart';
@@ -258,7 +259,7 @@ class HomePage extends StatelessWidget {
                 height: 140,
                 count: months.length,
                 painter: (g) => _BarsPainter(months, months: true, grow: g),
-                tip: (i) => '${_monthNames[months[i].$1.month - 1]} ${months[i].$1.year}: ${formatBytes(months[i].$2)}',
+                tip: (i) => '${_monthTitle(months[i].$1)}: ${formatBytes(months[i].$2)}',
               );
             }),
           ),
@@ -384,8 +385,13 @@ const _monthNames = [
   'Dec',
 ];
 
-String _date(DateTime d) =>
-    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+String _date(DateTime d) => shortDate(d);
+
+String _monthTitle(DateTime d) {
+  if (!jalaliOn()) return '${_monthNames[d.month - 1]} ${d.year}';
+  final j = jalaliOf(d.add(const Duration(days: 14)));
+  return '${jalaliMonthNames[j[1] - 1]} ${j[0]}';
+}
 
 class _BarsPainter extends CustomPainter {
   _BarsPainter(this.data, {this.months = false, this.grow = const []});
@@ -416,7 +422,7 @@ class _BarsPainter extends CustomPainter {
         final tp = TextPainter(
           text: TextSpan(
             text: months
-                ? _monthNames[data[i].$1.month - 1]
+                ? (jalaliOn() ? '${jalaliOf(data[i].$1.add(const Duration(days: 14)))[1]}' : _monthNames[data[i].$1.month - 1])
                 : '${data[i].$1.day}',
             style: TextStyle(color: Palette.muted, fontSize: 10),
           ),

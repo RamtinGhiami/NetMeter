@@ -16,9 +16,10 @@ import 'core/web_server.dart';
 import 'core/updater.dart';
 import 'ui/shell.dart';
 import 'ui/i18n.dart';
+import 'core/jalali.dart';
 import 'ui/theme.dart';
 
-const appVersion = '0.5.6';
+const appVersion = '0.5.7';
 const _instancePort = 47853; // single-instance socket (not shared with any other app)
 
 Future<void> main(List<String> args) async {
@@ -61,6 +62,7 @@ Future<void> main(List<String> args) async {
     }
   });
 
+  jalaliOn = () => isFa;
   LaunchAtStartup.instance.setup(appName: 'NetMeterApp', appPath: Platform.resolvedExecutable, args: const ['--minimized'], packageName: 'com.netmeter.netmeter');
   final engine = Engine(
     demo: demo,
