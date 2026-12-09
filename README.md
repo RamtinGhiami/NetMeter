@@ -31,7 +31,7 @@ Your router credentials and usage history stay on your PC; NetMeter does not upl
 - **Browser dashboard:** the same data in your browser (`http://127.0.0.1:47854/`), with the same device editing.
   Open it from the tray icon, the button on the Home page, or Settings.
 - **CSV export** of the daily totals and of the per-device history.
-- **SMS inbox:** check for new messages automatically while connected, with a manual refresh button. Availability depends on router permissions and firmware. Messages are never marked as read or deleted by NetMeter.
+- **SMS inbox:** check for new messages automatically while connected, with a manual refresh button. To read SMS you must sign in with the modem's own user account (the user name and password printed on the label under the modem); the Admin account cannot open the SMS inbox. Availability also depends on firmware. Messages are never marked as read or deleted by NetMeter.
 - **Updates:** when a newer Windows release is available, an Update button appears in the app header. Download and install it from there.
 - Runs in the tray and can start with Windows (Settings, "Start with Windows").
 

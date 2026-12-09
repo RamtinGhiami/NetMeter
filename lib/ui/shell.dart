@@ -9,6 +9,7 @@ import '../core/updater.dart';
 import 'devices_page.dart';
 import 'home_page.dart';
 import 'settings_page.dart';
+import 'sms_page.dart';
 import 'theme.dart';
 
 /// The window: a title bar that can be dragged, the left rail with the pages, and the page itself.
@@ -29,6 +30,7 @@ class _ShellState extends State<Shell> {
 
   static const _items = [
     (Icons.home_rounded, 'Home'),
+    (Icons.sms_outlined, 'SMS'),
     (Icons.devices_other_rounded, 'Devices'),
     (Icons.tune_rounded, 'Settings'),
   ];
@@ -65,6 +67,7 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final pages = [
       HomePage(engine: widget.engine, web: widget.web, updater: widget.updater, installUpdate: widget.installUpdate, goTo: (i) => setState(() => _page = i)),
+      SmsPage(engine: widget.engine),
       DevicesPage(engine: widget.engine),
       SettingsPage(engine: widget.engine, web: widget.web),
     ];

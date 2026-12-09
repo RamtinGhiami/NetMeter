@@ -35,7 +35,7 @@ class HomePage extends StatelessWidget {
       builder: (context) => AlertDialog(
         title: Text('Update to ${update.version}?'),
         content: const Text(
-          'NetMeter will download and install the update, then reopen automatically.',
+          'CPE5 Meter will download and install the update, then reopen automatically.',
         ),
         actions: [
           TextButton(
@@ -79,7 +79,7 @@ class HomePage extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text('NetMeter', style: text.titleLarge)),
+              Expanded(child: Text('CPE5 Meter', style: text.titleLarge)),
               ListenableBuilder(
                 listenable: updater,
                 builder: (context, _) {
@@ -140,7 +140,7 @@ class HomePage extends StatelessWidget {
                 background: Palette.cardHigh,
                 icon: Icons.info_outline_rounded,
                 title: engine.status == 'setup' ? 'Set up' : 'Not connected',
-                onTap: () => goTo(2),
+                onTap: () => goTo(3),
                 child: Text(engine.error!, style: text.bodyMedium),
               ),
             ),
@@ -170,7 +170,7 @@ class HomePage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          SmsInboxCard(engine: engine),
+          SmsInboxCard(engine: engine, maxListHeight: 230),
           const SizedBox(height: 12),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -244,7 +244,7 @@ class HomePage extends StatelessWidget {
           InfoCard(
             title: 'Devices',
             icon: Icons.devices_other_rounded,
-            onTap: () => goTo(1),
+            onTap: () => goTo(2),
             child: Text(
               '$online online of ${engine.store.devices.length} known'
               '${engine.perDeviceUsage ? '' : '\nThis router does not report traffic per device, so devices show connection time. This PC shows its own measured traffic.'}',
@@ -297,7 +297,7 @@ class HomePage extends StatelessWidget {
           ? 'Heaviest devices this period'
           : 'Most active devices this period',
       icon: Icons.leaderboard_rounded,
-      onTap: () => goTo(1),
+      onTap: () => goTo(2),
       child: top.isEmpty
           ? Text('No data yet.', style: text.bodyMedium)
           : Column(

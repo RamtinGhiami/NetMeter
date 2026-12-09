@@ -11,6 +11,27 @@ String dayKey(DateTime t) => '${t.year.toString().padLeft(4, '0')}-${t.month.toS
 
 Directory dataDir() => appDataDir();
 
+/// Which SMS the user has opened in this app. The router's own read flags are never changed.
+class SmsReadStore {
+  static File get _file => File('${dataDir().path}${Platform.pathSeparator}sms_read.json');
+
+  static Set<String> load() {
+    try {
+      return (jsonDecode(_file.readAsStringSync()) as List).map((e) => '$e').toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  static void save(Set<String> keys) {
+    try {
+      final list = keys.toList();
+      final keep = list.length > 2000 ? list.sublist(list.length - 2000) : list;
+      _file.writeAsStringSync(jsonEncode(keep));
+    } catch (_) {}
+  }
+}
+
 class Config {
   Config({this.host = '192.168.70.1', this.username = 'Admin', this.password = '', this.intervalSec = 20, this.resetDay = 1, this.autostart = true, this.quotaGb = 0, this.deviceSampling = false, this.sampleEverySec = 120});
   String host, username, password;

@@ -48,7 +48,30 @@ class Engine extends ChangeNotifier {
   bool pcSupported = true;
   List<SmsMessage>? smsMessages;
   String? smsError;
-  DateTime? _lastSmsCheck;
+  String? _smsSignature;
+  DateTime? _lastSmsFull;
+  final Set<String> _readSms = SmsReadStore.load();
+
+  bool isSmsRead(SmsMessage m) => m.isRead || _readSms.contains(m.key);
+  int get unreadSmsCount => (smsMessages ?? const <SmsMessage>[]).where((m) => !isSmsRead(m)).length;
+
+  void markSmsRead(SmsMessage m) {
+    if (_readSms.add(m.key)) {
+      SmsReadStore.save(_readSms);
+      notifyListeners();
+    }
+  }
+
+  void markAllSmsRead() {
+    final before = _readSms.length;
+    for (final m in smsMessages ?? const <SmsMessage>[]) {
+      _readSms.add(m.key);
+    }
+    if (_readSms.length != before) {
+      SmsReadStore.save(_readSms);
+      notifyListeners();
+    }
+  }
   bool _smsAccessDenied = false;
 
   Future<void> start() async {
@@ -151,7 +174,8 @@ class Engine extends ChangeNotifier {
       authBlocked = false;
       blockedUntil = null;
       _smsAccessDenied = false;
-      _lastSmsCheck = null;
+      _smsSignature = null;
+      _lastSmsFull = null;
       smsMessages = null;
       smsError = null;
       _client?.close();
@@ -253,6 +277,7 @@ class Engine extends ChangeNotifier {
       }
       final messages = await client.smsInbox(limit: limit);
       smsMessages = messages;
+      _lastSmsFull = DateTime.now();
       smsError = null;
       return messages;
     } on RouterError catch (e) {
@@ -269,6 +294,31 @@ class Engine extends ChangeNotifier {
         error = e.message;
       }
       rethrow;
+    } finally {
+      _polling = false;
+      notifyListeners();
+    }
+  }
+
+  /// Sends an SMS from the router's SIM. Shares the connection guard with the inbox read.
+  Future<SmsSendResult> sendSms(List<String> phones, String text) async {
+    if (demo) return const SmsSendResult(sent: [], failed: []);
+    if (_polling || _sampling) {
+      throw RouterError('busy', 'The router is busy; try again in a few seconds.', 'busy');
+    }
+    if (config.password.isEmpty) {
+      throw RouterError('nopass', 'Enter the router password in Settings first.', 'auth');
+    }
+    if (authBlocked) {
+      throw RouterError('auth', 'Router login is paused. Check the credentials in Settings.', 'auth');
+    }
+    _polling = true;
+    try {
+      final client = _client ??= HuaweiClient(config.host, config.username, config.password);
+      if (!client.loggedIn) await client.login();
+      final result = await client.smsSend(phones, text);
+      _smsSignature = null; // read the inbox again soon, the router may have kept a copy
+      return result;
     } finally {
       _polling = false;
       notifyListeners();
@@ -411,15 +461,15 @@ class Engine extends ChangeNotifier {
   }
 
   Future<void> _autoPollSms(HuaweiClient client, DateTime now) async {
-    if (_sampling ||
-        _smsAccessDenied ||
-        (_lastSmsCheck != null &&
-            now.difference(_lastSmsCheck!) < const Duration(minutes: 1))) {
-      return;
-    }
-    _lastSmsCheck = now;
+    if (_sampling || _smsAccessDenied) return;
     try {
+      // Every poll asks the router for its message counter; the full (encrypted) read only happens when it changed.
+      final signature = await client.smsSignature();
+      final stale = _lastSmsFull == null || now.difference(_lastSmsFull!) > const Duration(minutes: 5);
+      if (signature == _smsSignature && !stale && smsMessages != null) return;
       smsMessages = await client.smsInbox();
+      _smsSignature = signature;
+      _lastSmsFull = now;
       smsError = null;
     } on RouterError catch (e) {
       smsError = e.message;

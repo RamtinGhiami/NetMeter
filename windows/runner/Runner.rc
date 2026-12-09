@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "NetMeter" "\0"
-            VALUE "FileDescription", "NetMeter" "\0"
+            VALUE "FileDescription", "CPE5 Meter" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "netmeter" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 NetMeter contributors" "\0"
             VALUE "OriginalFilename", "netmeter.exe" "\0"
-            VALUE "ProductName", "NetMeter" "\0"
+            VALUE "ProductName", "CPE5 Meter" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

@@ -4,12 +4,16 @@ import 'package:flutter/material.dart';
 
 import '../core/engine.dart';
 import '../core/huawei_client.dart';
+import '../core/jalali.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
 class SmsInboxCard extends StatefulWidget {
-  const SmsInboxCard({super.key, required this.engine});
+  const SmsInboxCard({super.key, required this.engine, this.maxListHeight});
   final Engine engine;
+
+  /// On the home page the list is a short scrollable box; on the SMS page it is null (the page scrolls).
+  final double? maxListHeight;
 
   @override
   State<SmsInboxCard> createState() => _SmsInboxCardState();
@@ -53,6 +57,8 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
   }
 
   void _showMessage(SmsMessage message) {
+    final wasRead = widget.engine.isSmsRead(message);
+    widget.engine.markSmsRead(message);
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -63,8 +69,7 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
                 message.sender.isEmpty ? 'Unknown sender' : message.sender,
               ),
             ),
-            if (!message.isRead)
-              const StatusPill('Unread', color: Palette.accent),
+            if (!wasRead) const StatusPill('Unread', color: Palette.accent),
           ],
         ),
         content: SizedBox(
@@ -75,7 +80,7 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
               children: [
                 if (message.date.isNotEmpty) ...[
                   Text(
-                    message.date,
+                    '${jalaliDateTime(message.date)}   (${message.date})',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 12),
@@ -97,20 +102,49 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
     );
   }
 
+  Widget _scroll(Widget list) {
+    final h = widget.maxListHeight;
+    if (h == null) return list;
+    return SizedBox(
+      height: h,
+      child: Scrollbar(child: SingleChildScrollView(child: list)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => InfoCard(
     title: 'SMS inbox',
     icon: Icons.sms_outlined,
-    trailing: IconButton(
-      tooltip: 'Read inbox',
-      onPressed: _loading ? null : _load,
-      icon: _loading
-          ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : const Icon(Icons.refresh_rounded, size: 19, color: Palette.accent),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Mark all as read (in this app only)',
+          onPressed: widget.engine.unreadSmsCount == 0
+              ? null
+              : widget.engine.markAllSmsRead,
+          icon: const Icon(
+            Icons.done_all_rounded,
+            size: 19,
+            color: Palette.accent,
+          ),
+        ),
+        IconButton(
+          tooltip: 'Read inbox',
+          onPressed: _loading ? null : _load,
+          icon: _loading
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(
+                  Icons.refresh_rounded,
+                  size: 19,
+                  color: Palette.accent,
+                ),
+        ),
+      ],
     ),
     child: _loading && widget.engine.smsMessages == null
         ? const Text('Reading the inbox…')
@@ -121,7 +155,7 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
           )
         : widget.engine.smsMessages == null
         ? Text(
-            'Checking for new messages automatically. You can also refresh manually. Messages are never marked as read or deleted.',
+            'Checking for new messages automatically. You can also refresh manually. Messages are never marked as read or deleted. SMS only works when you sign in with the modem\'s own user account from the label under the modem, not Admin.',
             style: Theme.of(context).textTheme.bodySmall,
           )
         : widget.engine.smsMessages!.isEmpty
@@ -129,76 +163,78 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
             'No messages in the inbox.',
             style: Theme.of(context).textTheme.bodyMedium,
           )
-        : Column(
-            children: [
-              for (final message in widget.engine.smsMessages!)
-                InkWell(
-                  onTap: () => _showMessage(message),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 9,
-                      horizontal: 4,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          message.isRead
-                              ? Icons.mark_email_read_outlined
-                              : Icons.mark_email_unread_rounded,
-                          size: 18,
-                          color: message.isRead
-                              ? Palette.muted
-                              : Palette.accent,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      message.sender.isEmpty
-                                          ? 'Unknown sender'
-                                          : message.sender,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium,
-                                    ),
-                                  ),
-                                  if (message.date.isNotEmpty)
-                                    Text(
-                                      message.date,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall,
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                message.content,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
+        : _scroll(
+            Column(
+              children: [
+                for (final message in widget.engine.smsMessages!)
+                  InkWell(
+                    onTap: () => _showMessage(message),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 9,
+                        horizontal: 4,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            widget.engine.isSmsRead(message)
+                                ? Icons.mark_email_read_outlined
+                                : Icons.mark_email_unread_rounded,
+                            size: 18,
+                            color: widget.engine.isSmsRead(message)
+                                ? Palette.muted
+                                : Palette.accent,
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: Palette.muted,
-                        ),
-                      ],
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        message.sender.isEmpty
+                                            ? 'Unknown sender'
+                                            : message.sender,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium,
+                                      ),
+                                    ),
+                                    if (message.date.isNotEmpty)
+                                      Text(
+                                        jalaliDateTime(message.date),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  message.content,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: Palette.muted,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
   );
 }

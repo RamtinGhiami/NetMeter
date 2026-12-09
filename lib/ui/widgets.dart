@@ -313,3 +313,23 @@ class _SmoothListState extends State<SmoothList> {
         ),
       );
 }
+
+/// A small (i) icon; hovering or tapping it explains how something works, so the page stays short.
+class HintIcon extends StatelessWidget {
+  const HintIcon(this.message, {super.key});
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: message,
+        constraints: const BoxConstraints(maxWidth: 300),
+        padding: const EdgeInsets.all(12),
+        waitDuration: const Duration(milliseconds: 150),
+        showDuration: const Duration(seconds: 20),
+        triggerMode: TooltipTriggerMode.tap,
+        child: const Padding(
+          padding: EdgeInsets.all(6),
+          child: Icon(Icons.info_outline_rounded, size: 19, color: Palette.muted),
+        ),
+      );
+}

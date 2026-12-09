@@ -1,14 +1,14 @@
 ; Per-user installer (no administrator rights). Build: ISCC installer\netmeter.iss  (after `flutter build windows --release`)
 #ifndef AppVersion
-#define AppVersion "0.4.4"
+#define AppVersion "0.5.0"
 #endif
 [Setup]
 AppId={{9D4B7E21-6A35-4F0C-8C1E-5B2F7A93D6E8}
-AppName=NetMeter
+AppName=CPE5 Meter
 AppVersion={#AppVersion}
 AppPublisher=NetMeter contributors
 DefaultDirName={localappdata}\Programs\NetMeterApp
-DefaultGroupName=NetMeter
+DefaultGroupName=CPE5 Meter
 PrivilegesRequired=lowest
 OutputDir=..\build\installer
 OutputBaseFilename=NetMeter-Setup-{#AppVersion}
@@ -24,11 +24,11 @@ LicenseFile=..\LICENSE
 [Files]
 Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 [Icons]
-Name: "{autoprograms}\NetMeter"; Filename: "{app}\netmeter.exe"
-Name: "{autodesktop}\NetMeter"; Filename: "{app}\netmeter.exe"; Tasks: desktopicon
+Name: "{autoprograms}\CPE5 Meter"; Filename: "{app}\netmeter.exe"
+Name: "{autodesktop}\CPE5 Meter"; Filename: "{app}\netmeter.exe"; Tasks: desktopicon
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
-Name: "startup"; Description: "Start NetMeter with Windows (quietly, in the tray)"
+Name: "startup"; Description: "Start CPE5 Meter with Windows (quietly, in the tray)"
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "NetMeterApp"; ValueData: """{app}\netmeter.exe"" --minimized"; Tasks: startup; Flags: uninsdeletevalue
 [Run]

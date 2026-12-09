@@ -11,6 +11,8 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'rsa_oaep.dart';
+import 'sms_crypto.dart';
 
 /// kind: network | auth | locked | busy | session | forbidden | error
 class RouterError implements Exception {
@@ -25,7 +27,7 @@ class RouterError implements Exception {
 String classify(String code) {
   if (const {'108001', '108002', '108006'}.contains(code)) return 'auth';
   if (const {'108007', '108010'}.contains(code)) return 'locked';
-  if (const {'108003', '108005', '108009'}.contains(code)) return 'busy';
+  if (const {'108003', '108005', '108009', '100006'}.contains(code)) return 'busy';
   if (const {'100002', '125001', '125002', '125003'}.contains(code))
     return 'session';
   if (code == '100003') return 'forbidden';
@@ -129,6 +131,17 @@ class SmsMessage {
   });
   final String index, sender, date, content;
   final bool isRead;
+
+  /// Stable id of this message on the router, used to remember which ones were opened in the app.
+  String get key => '$sender|$index';
+}
+
+/// What the router reported after a send: numbers it delivered to the network and numbers that failed.
+class SmsSendResult {
+  const SmsSendResult({required this.sent, required this.failed, this.failCode = ''});
+  final List<String> sent, failed;
+  final String failCode;
+  bool get ok => failed.isEmpty && sent.isNotEmpty;
 }
 
 String _xmlUnescape(String value) => value.replaceAllMapped(
@@ -171,6 +184,9 @@ class HuaweiClient {
   final _cookies = <String, String>{};
   final _tokens = <String>[];
   bool loggedIn = false;
+
+  /// The router's RSA public key from the login answer; protected endpoints (SMS) need bodies encrypted with it.
+  String rsaN = '', rsaE = '';
   String get _base => 'https://$host';
 
   void close() => _http.close(force: true);
@@ -514,6 +530,8 @@ class HuaweiClient {
         'auth',
       );
     }
+    rsaN = '${res['rsan'] ?? ''}';
+    rsaE = '${res['rsae'] ?? ''}';
     loggedIn = true;
   }
 
@@ -588,49 +606,84 @@ class HuaweiClient {
     );
   });
 
-  /// Read the newest inbox messages without changing their read state or deleting anything.
-  Future<List<SmsMessage>> smsInbox({int limit = 20}) => _relogin(() async {
-    final count = limit.clamp(1, 50);
-    final xml =
-        '<?xml version="1.0" encoding="UTF-8"?><request>'
-        '<PageIndex>1</PageIndex><ReadCount>$count</ReadCount><BoxType>1</BoxType>'
-        '<SortType>0</SortType><Ascending>0</Ascending><UnreadPreferred>0</UnreadPreferred></request>';
+  /// One protected SMS request. The router wants a random nonce RSA-encrypted with its public key and
+  /// answers with an AES payload whose key both sides derive from that nonce (same as its web panel).
+  Future<String> _smsCall(
+    String path,
+    Map<String, String> fields, {
+    Set<String> encrypted = const {},
+  }) async {
+    if (rsaN.isEmpty || rsaE.isEmpty) {
+      throw RouterError(
+        'nokey',
+        'The router did not give an encryption key at login',
+        'error',
+      );
+    }
+    final nonce = SmsNonce.random();
+    final sb = StringBuffer('<?xml version="1.0" encoding="UTF-8"?><request>');
+    fields.forEach((k, v) {
+      final value = encrypted.contains(k)
+          ? routerRsaEncrypt(v, rsaN, rsaE)
+          : _esc(v);
+      sb.write('<$k>$value</$k>');
+    });
+    sb.write('<nonce>${nonce.encrypted(rsaN, rsaE)}</nonce>');
+    sb.write('<hmac_len>32</hmac_len></request>');
     final (status, _, body) = await _send(
       'POST',
-      '/api/sms/sms-list',
-      body: xml,
+      path,
+      body: sb.toString(),
+      contentType: encrypted.isEmpty
+          ? null
+          : 'application/x-www-form-urlencoded; charset=UTF-8;enp',
     );
-    if (status >= 400)
+    if (status >= 400) {
       throw RouterError(
         'http$status',
         'The router answered HTTP $status',
         'network',
       );
+    }
     try {
       _parse(body); // raises the router's structured error response, if any
     } on RouterError catch (e) {
       if (e.code == '100003') {
         throw RouterError(
           e.code,
-          'The router refused access to its SMS inbox (100003). Check that SMS is available in the router panel for this account; access can vary by model and firmware.',
+          'The router refused access to SMS (100003). Sign in with the modem\'s own user account (the user name and password printed on the label under the modem), not Admin.',
           e.kind,
         );
       }
       rethrow;
     }
-    final box =
-        RegExp(r'<Messages\b[^>]*>([\s\S]*?)</Messages>')
-            .firstMatch(body)
-            ?.group(1) ??
-        '';
+    String tag(String n) =>
+        RegExp('<$n>([^<]*)</$n>').firstMatch(body)?.group(1)?.trim() ?? '';
+    final out = nonce.decrypt(
+      pwdHex: tag('pwd'),
+      hashHex: tag('hash'),
+      iterations: _int(tag('iter')),
+    );
+    if (out == null) {
+      throw RouterError(
+        'signature',
+        'The router SMS answer did not verify',
+        'error',
+      );
+    }
+    return out;
+  }
+
+  List<SmsMessage> _smsMessages(String xml) {
     final messages = <SmsMessage>[];
     for (final m in RegExp(
-      r'<Message\b[^>]*>([\s\S]*?)</Message>',
-    ).allMatches(box)) {
+      r'<message\b[^>]*>([\s\S]*?)</message>',
+      caseSensitive: false,
+    ).allMatches(xml)) {
       final item = m.group(1)!;
       String field(String name) {
         final raw =
-            RegExp('<$name(?:\\s[^>]*)?>([\\s\\S]*?)</$name>')
+            RegExp('<$name(?:\\s[^>]*)?>([\\s\\S]*?)</$name>', caseSensitive: false)
                 .firstMatch(item)
                 ?.group(1) ??
             '';
@@ -641,15 +694,102 @@ class HuaweiClient {
 
       messages.add(
         SmsMessage(
-          index: field('Index'),
-          sender: field('Phone'),
-          date: field('Date'),
-          content: field('Content'),
-          isRead: field('Smstat') == '1',
+          index: field('index'),
+          sender: field('phone'),
+          date: field('date'),
+          content: field('content'),
+          isRead: field('smstat') == '1',
         ),
       );
-      if (messages.length >= count) break;
     }
     return messages;
+  }
+
+  /// Sends a text message from the router's SIM card. The body is RSA-encrypted like the web panel does; the
+  /// result is polled until the router says the send finished.
+  Future<SmsSendResult> smsSend(List<String> phones, String text) => _relogin(() async {
+    if (rsaN.isEmpty || rsaE.isEmpty) {
+      throw RouterError('nokey', 'The router did not give an encryption key at login', 'error');
+    }
+    final now = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final date = '${now.year}-${two(now.month)}-${two(now.day)} ${two(now.hour)}:${two(now.minute)}:${two(now.second)}';
+    final unicode = text.runes.any((r) => r > 127);
+    final nonce = SmsNonce.random();
+    final sb = StringBuffer('<?xml version="1.0" encoding="UTF-8"?><request>');
+    sb.write('<Index>-1</Index><Phones>');
+    for (final p in phones) {
+      sb.write('<Phone>${_esc(p)}</Phone>');
+    }
+    sb.write('</Phones><Sca></Sca><Content>${_esc(text)}</Content><Length>${text.length}</Length>');
+    sb.write('<Reserved>${unicode ? 0 : 1}</Reserved><Date>$date</Date>');
+    sb.write('<nonce>${nonce.encrypted(rsaN, rsaE)}</nonce><hmac_len>32</hmac_len></request>');
+    final (status, _, body) = await _send(
+      'POST',
+      '/api/sms/send-sms',
+      body: routerRsaEncrypt(sb.toString(), rsaN, rsaE),
+      contentType: 'application/x-www-form-urlencoded; charset=UTF-8;enc',
+    );
+    if (status >= 400) {
+      throw RouterError('http$status', 'The router answered HTTP $status', 'network');
+    }
+    try {
+      _parse(body);
+    } on RouterError catch (e) {
+      if (e.code == '100003') {
+        throw RouterError(e.code, 'The router refused to send SMS (100003). Sign in with the modem\'s own user account, not Admin.', e.kind);
+      }
+      rethrow;
+    }
+    for (var i = 0; i < 25; i++) {
+      await Future<void>.delayed(const Duration(seconds: 3));
+      final xml = await _smsCall('/api/sms/send-status', const {});
+      String tag(String n) =>
+          RegExp('<$n>([^<]*)</$n>', caseSensitive: false).firstMatch(xml)?.group(1)?.trim() ?? '';
+      if (tag('Phone').isNotEmpty) continue; // still sending to some numbers
+      List<String> split(String v) => v.split(RegExp('[,;]')).where((e) => e.trim().isNotEmpty).toList();
+      return SmsSendResult(sent: split(tag('SucPhone')), failed: split(tag('FailPhone')), failCode: tag('SendFailCode'));
+    }
+    throw RouterError('timeout', 'The router did not confirm the send in time; check the inbox before sending again.', 'error');
+  });
+
+  /// Cheap check (no encryption): changes whenever a message arrives or is removed on the router.
+  Future<String> smsSignature() => _relogin(() async {
+    final (status, _, body) = await _send('GET', '/api/sms/sms-count');
+    if (status >= 400) {
+      throw RouterError('http$status', 'The router answered HTTP $status', 'network');
+    }
+    final m = _parse(body);
+    if (m is! Map) return '';
+    return '${m['LocalInbox']}/${m['LocalUnread']}/${m['SimInbox']}/${m['NewMsg']}';
+  });
+
+  /// Read the newest inbox messages without changing their read state or deleting anything.
+  Future<List<SmsMessage>> smsInbox({int limit = 20}) => _relogin(() async {
+    final count = limit.clamp(1, 50);
+    final contactsXml = await _smsCall('/api/sms/sms-list-contact', {
+      'pageindex': '1',
+      'readcount': '20',
+    });
+    final phones = <String>[];
+    for (final m in _smsMessages(contactsXml)) {
+      if (m.sender.isNotEmpty && !phones.contains(m.sender)) {
+        phones.add(m.sender);
+      }
+    }
+    final byIndex = <String, SmsMessage>{};
+    for (final phone in phones.take(10)) {
+      final xml = await _smsCall(
+        '/api/sms/sms-list-phone',
+        {'phone': phone, 'pageindex': '1', 'readcount': '$count'},
+        encrypted: {'phone'},
+      );
+      for (final m in _smsMessages(xml)) {
+        byIndex['${m.sender}|${m.index}'] = m;
+      }
+    }
+    final all = byIndex.values.toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    return all.take(count).toList();
   });
 }

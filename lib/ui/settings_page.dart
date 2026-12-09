@@ -40,10 +40,15 @@ class _SettingsPageState extends State<SettingsPage> {
         InfoCard(
           title: 'Router',
           icon: Icons.router_rounded,
+          trailing: const HintIcon(
+              'Username: case matters (usually Admin). To read or send SMS, sign in with the modem\'s own user account '
+              '(the user name and password printed on the label under the modem); Admin cannot open the SMS inbox.\n\n'
+              'The password is stored encrypted for this Windows user. A wrong password is tried once, then NetMeter stops, '
+              'because the router locks logins after a few failures.'),
           child: Column(children: [
             TextField(controller: _host, decoration: const InputDecoration(labelText: 'Router address')),
             const SizedBox(height: 10),
-            TextField(controller: _user, decoration: const InputDecoration(labelText: 'Username (case matters, usually Admin)')),
+            TextField(controller: _user, decoration: const InputDecoration(labelText: 'Username')),
             const SizedBox(height: 10),
             TextField(
               controller: _pass,
@@ -52,11 +57,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 labelText: 'Password',
                 suffixIcon: IconButton(icon: Icon(_show ? Icons.visibility_off_rounded : Icons.visibility_rounded, size: 20), onPressed: () => setState(() => _show = !_show)),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'The password is stored encrypted for this Windows user. A wrong password is tried once, then NetMeter stops, because the router locks logins after a few failures.',
-              style: text.bodySmall,
             ),
           ]),
         ),
@@ -112,13 +112,13 @@ class _SettingsPageState extends State<SettingsPage> {
         InfoCard(
           title: 'Usage per device (estimate)',
           icon: Icons.devices_other_rounded,
+          trailing: const HintIcon(
+              'Your router does not report traffic per device. With this on, the app switches the router\'s developer packet capture on for about 20 seconds at a time, '
+              'reads only the addresses and sizes of the packets (nothing else is kept), and shares the exact router total among the devices in the proportion it saw. '
+              'Every device on the router, Wi-Fi or cable, is included. Long uses (video, downloads) come out well; very short bursts between two captures can be missed. '
+              'This PC always uses its own exact counters. This needs the Admin account.'),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             ToggleTile(title: 'Estimate usage per device', subtitle: 'Uses short packet captures on the router', value: _sampling, onChanged: (v) => setState(() => _sampling = v)),
-            const SizedBox(height: 8),
-            Text(
-              'Your router does not report traffic per device. With this on, NetMeter switches the router\'s developer packet capture on for about 20 seconds at a time, reads only the addresses and sizes of the packets (nothing else is kept), and shares the exact router total among the devices in the proportion it saw. Every device on the router, Wi-Fi or cable, is included. Long uses (video, downloads) come out well; very short bursts between two captures can be missed. This PC always uses its own exact counters.',
-              style: text.bodySmall,
-            ),
             if (_sampling) ...[
               const SizedBox(height: 10),
               Text('Capture every', style: text.bodySmall),
@@ -147,7 +147,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ]),
         const SizedBox(height: 16),
-        Text('NetMeter ${e.version}. Data is kept in %APPDATA%\\NetMeter', style: text.bodySmall),
+        Text('CPE5 Meter ${e.version}. Data is kept in %APPDATA%\\NetMeter', style: text.bodySmall),
       ],
     );
   }
