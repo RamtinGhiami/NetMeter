@@ -10,10 +10,12 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'core/engine.dart';
+import 'core/sms_api.dart';
 import 'core/platform_utils.dart';
 import 'core/web_server.dart';
 import 'core/updater.dart';
 import 'ui/shell.dart';
+import 'ui/i18n.dart';
 import 'ui/theme.dart';
 
 const appVersion = '0.5.0';
@@ -47,7 +49,7 @@ Future<void> main(List<String> args) async {
     center: true,
     title: 'CPE5 Meter',
     titleBarStyle: TitleBarStyle.hidden,
-    backgroundColor: Palette.background,
+    backgroundColor: const Color(0xFF101113),
   );
   await windowManager.waitUntilReadyToShow(options, () async {
     await windowManager.setPreventClose(true);
@@ -72,8 +74,12 @@ Future<void> main(List<String> args) async {
     },
   );
   await engine.start();
+  themeModeNotifier.value = themeModeFrom(engine.config.themeMode);
+  languageNotifier.value = engine.config.language;
   final web = WebServer(engine);
   await web.start();
+  smsApi = SmsApiServer(engine);
+  await smsApi!.apply();
   final updater = AppUpdater(appVersion);
   if (!demo) updater.start();
   final host = _TrayHost(engine, web, lock!);
@@ -114,13 +120,131 @@ class NetMeterApp extends StatelessWidget {
   final int page;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'CPE5 Meter',
-        debugShowCheckedModeBanner: false,
-        locale: const Locale('en', 'US'), // numbers and dates stay English whatever the system language is
-        theme: buildTheme(),
-        home: Shell(engine: engine, web: web, updater: updater, installUpdate: installUpdate, initialPage: page),
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([themeModeNotifier, themeTick, languageNotifier]),
+        builder: (context, _) {
+          final mode = themeModeNotifier.value;
+          final system = WidgetsBinding.instance.platformDispatcher.platformBrightness;
+          final b = mode == ThemeMode.system ? system : (mode == ThemeMode.light ? Brightness.light : Brightness.dark);
+          return MaterialApp(
+            title: 'CPE5 Meter',
+            debugShowCheckedModeBanner: false,
+            locale: const Locale('en', 'US'), // numbers and dates stay English whatever the system language is
+            theme: buildTheme(b),
+            builder: (context, child) => Directionality(
+              textDirection: isFa ? TextDirection.rtl : TextDirection.ltr,
+              child: _Repaint(brightness: b, language: languageNotifier.value, child: child!),
+            ),
+            home: Shell(engine: engine, web: web, updater: updater, installUpdate: installUpdate, initialPage: page),
+          );
+        },
       );
+}
+
+/// Palette colours are read directly, so a brightness change must rebuild every widget once.
+class _Repaint extends StatefulWidget {
+  const _Repaint({required this.brightness, required this.language, required this.child});
+  final Brightness brightness;
+  final String language;
+  final Widget child;
+  @override
+  State<_Repaint> createState() => _RepaintState();
+}
+
+class _RepaintState extends State<_Repaint> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  Brightness? _last;
+  String? _lastLang;
+  final _boundary = GlobalKey();
+  ui.Image? _snap;
+  late final _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    themeChangeHook = _animated;
+  }
+
+  @override
+  void dispose() {
+    themeChangeHook = null;
+    WidgetsBinding.instance.removeObserver(this);
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    themeTick.value++;
+  }
+
+  /// A picture of the old look stays on top while the new look is drawn underneath, then fades away.
+  Future<void> _animated(VoidCallback change) async {
+    try {
+      final ro = _boundary.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (ro != null && ro.debugNeedsPaint != true) {
+        final img = await ro.toImage(pixelRatio: MediaQuery.of(context).devicePixelRatio);
+        _snap?.dispose();
+        setState(() => _snap = img);
+        _fade.value = 0;
+      }
+    } catch (_) {}
+    change();
+    if (_snap != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await _fade.animateTo(1, curve: const Cubic(0.65, 0, 0.35, 1));
+        if (mounted) setState(() => _snap = null);
+      });
+    }
+  }
+
+  void _all(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(_all);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Palette.applyBrightness(widget.brightness);
+    if ((_last != null && _last != widget.brightness) || (_lastLang != null && _lastLang != widget.language)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => (context as Element).visitChildren(_all));
+    }
+    _last = widget.brightness;
+    _lastLang = widget.language;
+    return Stack(fit: StackFit.expand, children: [
+      RepaintBoundary(key: _boundary, child: widget.child),
+      if (_snap != null)
+        IgnorePointer(
+          child: AnimatedBuilder(
+            animation: _fade,
+            builder: (context, _) => ClipPath(clipper: _SlashClipper(_fade.value), child: RawImage(image: _snap, fit: BoxFit.fill)),
+          ),
+        ),
+    ]);
+  }
+}
+
+/// Keeps the part of the old look the slanted "/" edge has not reached yet; the edge travels left to right
+/// (same wipe as the Binesh panel: top edge runs 30% of the width ahead of the bottom edge).
+class _SlashClipper extends CustomClipper<Path> {
+  _SlashClipper(this.t);
+  final double t;
+
+  @override
+  Path getClip(Size s) {
+    final top = 1.3 * t * s.width;
+    final bottom = (-0.3 + 1.3 * t) * s.width;
+    return Path()
+      ..moveTo(top, 0)
+      ..lineTo(s.width, 0)
+      ..lineTo(s.width, s.height)
+      ..lineTo(bottom, s.height)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(_SlashClipper old) => old.t != t;
 }
 
 /// The tray icon and the close button: closing hides the window, the tray menu quits for real.
@@ -133,6 +257,7 @@ class _TrayHost with TrayListener, WindowListener {
   Future<void> installUpdate(File installer) async {
     await Process.start(installer.path, const ['/SP-', '/SILENT', '/NORESTART', '/CLOSEAPPLICATIONS', '/AUTOLAUNCH'], mode: ProcessStartMode.detached);
     await web.stop();
+    await smsApi?.stop();
     await engine.shutdown();
     await trayManager.destroy();
     await instanceLock.close();

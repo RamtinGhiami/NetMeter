@@ -6,6 +6,7 @@ import '../core/engine.dart';
 import '../core/engine_tools.dart';
 import '../core/web_server.dart';
 import 'theme.dart';
+import 'i18n.dart';
 import 'usage_explorer.dart';
 import 'widgets.dart';
 import 'sms_inbox.dart';
@@ -33,18 +34,18 @@ class HomePage extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Update to ${update.version}?'),
-        content: const Text(
-          'CPE5 Meter will download and install the update, then reopen automatically.',
+        title: Text('${tr('Update to')} ${update.version}?'),
+        content: Text(
+          tr('CPE5 Meter will download and install the update, then reopen automatically.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Later'),
+            child: Text(tr('Later')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Update now'),
+            child: Text(tr('Update now')),
           ),
         ],
       ),
@@ -79,13 +80,37 @@ class HomePage extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text('CPE5 Meter', style: text.titleLarge)),
+              Text('CPE5 Meter', style: text.titleLarge),
+              const SizedBox(width: 10),
+              Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: _statusPill())),
+              IconButton(
+                tooltip: tr('Day or night'),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => animatedThemeChange(() {
+                  final m = Palette.light ? 'dark' : 'light';
+                  engine.config.themeMode = m;
+                  engine.config.save();
+                  themeModeNotifier.value = themeModeFrom(m);
+                }),
+                icon: Icon(Palette.light ? Icons.dark_mode_rounded : Icons.light_mode_rounded, size: 20, color: Palette.muted),
+              ),
+              IconButton(
+                tooltip: tr('Language'),
+                visualDensity: VisualDensity.compact,
+                onPressed: () {
+                  final v = isFa ? 'en' : 'fa';
+                  engine.config.language = v;
+                  engine.config.save();
+                  languageNotifier.value = v;
+                },
+                icon: Icon(Icons.translate_rounded, size: 20, color: Palette.muted),
+              ),
               ListenableBuilder(
                 listenable: updater,
                 builder: (context, _) {
                   if (updater.available == null) return const SizedBox.shrink();
                   return Tooltip(
-                    message: 'Update to ${updater.available!.version}',
+                    message: '${tr('Update to')} ${updater.available!.version}',
                     child: TextButton.icon(
                       onPressed: updater.downloading
                           ? null
@@ -112,20 +137,17 @@ class HomePage extends StatelessWidget {
                       label: Text(
                         updater.downloading && updater.progress != null
                             ? '${(updater.progress! * 100).round()}%'
-                            : 'Update',
+                            : tr('Update'),
                         style: const TextStyle(fontSize: 12),
                       ),
                     ),
                   );
                 },
               ),
-              const SizedBox(width: 4),
-              _statusPill(),
-              const SizedBox(width: 6),
               IconButton(
-                tooltip: 'Open the dashboard in your browser',
+                tooltip: tr('Open the dashboard in your browser'),
                 onPressed: web.open,
-                icon: const Icon(
+                icon: Icon(
                   Icons.open_in_browser_rounded,
                   color: Palette.accent,
                 ),
@@ -139,13 +161,13 @@ class HomePage extends StatelessWidget {
               child: InfoCard(
                 background: Palette.cardHigh,
                 icon: Icons.info_outline_rounded,
-                title: engine.status == 'setup' ? 'Set up' : 'Not connected',
+                title: engine.status == 'setup' ? tr('Set up') : tr('Not connected'),
                 onTap: () => goTo(3),
-                child: Text(engine.error!, style: text.bodyMedium),
+                child: Text(tr(engine.error!), style: text.bodyMedium),
               ),
             ),
           InfoCard(
-            title: 'Router, today',
+            title: tr('Router, today'),
             icon: Icons.router_rounded,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -156,13 +178,13 @@ class HomePage extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Down ${formatBytes(today.$1)}   Up ${formatBytes(today.$2)}',
+                  '${tr('Down')} ${formatBytes(today.$1)}   ${tr('Up')} ${formatBytes(today.$2)}',
                   style: text.bodySmall,
                 ),
                 if (engine.wan != null) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Now: down ${formatRate(engine.wan!.downRate)}, up ${formatRate(engine.wan!.upRate)}',
+                    '${tr('Now: down')} ${formatRate(engine.wan!.downRate)}, ${tr('up')} ${formatRate(engine.wan!.upRate)}',
                     style: text.bodySmall,
                   ),
                 ],
@@ -177,7 +199,7 @@ class HomePage extends StatelessWidget {
             children: [
               Expanded(
                 child: InfoCard(
-                  title: 'This period',
+                  title: tr('This period'),
                   icon: Icons.calendar_month_rounded,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -187,7 +209,7 @@ class HomePage extends StatelessWidget {
                         style: text.titleLarge,
                       ),
                       Text(
-                        'since ${_date(engine.periodStart)}',
+                        '${tr('since')} ${_date(engine.periodStart)}',
                         style: text.bodySmall,
                       ),
                     ],
@@ -197,7 +219,7 @@ class HomePage extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: InfoCard(
-                  title: 'This PC',
+                  title: tr('This PC'),
                   icon: Icons.laptop_windows_rounded,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -209,7 +231,7 @@ class HomePage extends StatelessWidget {
                         style: text.titleLarge,
                       ),
                       Text(
-                        'today, ${formatBytes(pcPeriod.$1 + pcPeriod.$2)} period',
+                        '${tr('today')}, ${formatBytes(pcPeriod.$1 + pcPeriod.$2)} ${tr('period')}',
                         style: text.bodySmall,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -228,7 +250,7 @@ class HomePage extends StatelessWidget {
           UsageExplorer(engine: engine),
           const SizedBox(height: 12),
           InfoCard(
-            title: 'Router usage by month',
+            title: tr('Router usage by month'),
             icon: Icons.bar_chart_rounded,
             child: SizedBox(
               height: 140,
@@ -242,12 +264,12 @@ class HomePage extends StatelessWidget {
           _topDevices(context),
           const SizedBox(height: 12),
           InfoCard(
-            title: 'Devices',
+            title: tr('Devices'),
             icon: Icons.devices_other_rounded,
             onTap: () => goTo(2),
+            trailing: engine.perDeviceUsage ? null : HintIcon(tr('This router does not report traffic per device, so devices show connection time. This PC shows its own measured traffic.')),
             child: Text(
-              '$online online of ${engine.store.devices.length} known'
-              '${engine.perDeviceUsage ? '' : '\nThis router does not report traffic per device, so devices show connection time. This PC shows its own measured traffic.'}',
+              '$online ${tr('online of')} ${engine.store.devices.length} ${tr('known')}',
               style: text.bodyMedium,
             ),
           ),
@@ -262,7 +284,7 @@ class HomePage extends StatelessWidget {
     final frac = q.cap == 0 ? 0.0 : (q.used / q.cap).clamp(0.0, 1.0);
     final over = q.projected > q.cap;
     return InfoCard(
-      title: 'Allowance',
+      title: tr('Allowance'),
       icon: Icons.data_usage_rounded,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -280,7 +302,7 @@ class HomePage extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'At this pace: ${formatBytes(q.projected)} by the end of the period${over ? ' (over the allowance)' : ''}',
+            '${tr('At this pace:')} ${formatBytes(q.projected)} ${tr('by the end of the period')}${over ? tr(' (over the allowance)') : ''}',
             style: text.bodySmall,
           ),
         ],
@@ -294,12 +316,12 @@ class HomePage extends StatelessWidget {
     final maxV = top.isEmpty ? 1 : top.first.$2;
     return InfoCard(
       title: engine.perDeviceUsage
-          ? 'Heaviest devices this period'
-          : 'Most active devices this period',
+          ? tr('Heaviest devices this period')
+          : tr('Most active devices this period'),
       icon: Icons.leaderboard_rounded,
       onTap: () => goTo(2),
       child: top.isEmpty
-          ? Text('No data yet.', style: text.bodyMedium)
+          ? Text(tr('No data yet.'), style: text.bodyMedium)
           : Column(
               children: [
                 for (final t in top)
@@ -336,12 +358,12 @@ class HomePage extends StatelessWidget {
   }
 
   Widget _statusPill() => switch (engine.status) {
-    'connected' => const StatusPill('Connected', color: Palette.ok),
-    'connecting' => const StatusPill('Connecting', color: Palette.warn),
-    'blocked' => const StatusPill('Paused', color: Palette.danger),
-    'offline' => const StatusPill('Router unreachable', color: Palette.warn),
-    'error' => const StatusPill('Error', color: Palette.danger),
-    _ => const StatusPill('Set up needed', color: Palette.warn),
+    'connected' => StatusPill(tr('Connected'), color: Palette.ok),
+    'connecting' => StatusPill(tr('Connecting'), color: Palette.warn),
+    'blocked' => StatusPill(tr('Paused'), color: Palette.danger),
+    'offline' => StatusPill(tr('Router unreachable'), color: Palette.warn),
+    'error' => StatusPill(tr('Error'), color: Palette.danger),
+    _ => StatusPill(tr('Set up needed'), color: Palette.warn),
   };
 }
 
@@ -391,7 +413,7 @@ class _BarsPainter extends CustomPainter {
             text: months
                 ? _monthNames[data[i].$1.month - 1]
                 : '${data[i].$1.day}',
-            style: const TextStyle(color: Palette.muted, fontSize: 10),
+            style: TextStyle(color: Palette.muted, fontSize: 10),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
@@ -401,7 +423,7 @@ class _BarsPainter extends CustomPainter {
     final top = TextPainter(
       text: TextSpan(
         text: 'max ${formatBytes(maxV)}',
-        style: const TextStyle(color: Palette.muted, fontSize: 10),
+        style: TextStyle(color: Palette.muted, fontSize: 10),
       ),
       textDirection: TextDirection.ltr,
     )..layout();

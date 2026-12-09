@@ -1,22 +1,49 @@
 import 'package:flutter/material.dart';
 
+import 'i18n.dart';
+
 /// Colours and shapes of the app: a dark Material 3 look with soft rounded cards, a left rail and one blue accent.
 class Palette {
-  static const background = Color(0xFF101113);
-  static const rail = Color(0xFF141517);
-  static const card = Color(0xFF1D1F22);
-  static const cardHigh = Color(0xFF26292D);
-  static const outline = Color(0xFF2E3136);
-  static const text = Color(0xFFEDEEF0);
-  static const muted = Color(0xFF9BA0A8);
-  static const accent = Color(0xFF3B8BFF);
-  static const ok = Color(0xFF34C759);
-  static const warn = Color(0xFFFFB020);
-  static const danger = Color(0xFFFF5C5C);
+  /// Set from the resolved brightness before every build, see [applyBrightness].
+  static bool light = false;
+  static void applyBrightness(Brightness b) => light = b == Brightness.light;
+
+  static Color get background => light ? const Color(0xFFF3F4F7) : const Color(0xFF101113);
+  static Color get rail => light ? const Color(0xFFE8EAEF) : const Color(0xFF141517);
+  static Color get card => light ? const Color(0xFFFFFFFF) : const Color(0xFF1D1F22);
+  static Color get cardHigh => light ? const Color(0xFFE6E8EE) : const Color(0xFF26292D);
+  static Color get outline => light ? const Color(0xFFD3D6DD) : const Color(0xFF2E3136);
+  static Color get text => light ? const Color(0xFF1B1D21) : const Color(0xFFEDEEF0);
+  static Color get muted => light ? const Color(0xFF5F6670) : const Color(0xFF9BA0A8);
+  static Color get accent => light ? const Color(0xFF1E6FE8) : const Color(0xFF3B8BFF);
+  static Color get ok => light ? const Color(0xFF1E9E45) : const Color(0xFF34C759);
+  static Color get warn => light ? const Color(0xFFD98200) : const Color(0xFFFFB020);
+  static Color get danger => light ? const Color(0xFFD93A3A) : const Color(0xFFFF5C5C);
 }
 
-ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: Palette.accent, brightness: Brightness.dark).copyWith(
+/// The chosen appearance; the app rebuilds when it changes.
+final themeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.system);
+
+/// Set by the app shell: takes a picture of the current screen, applies the change and fades the picture out.
+Future<void> Function(VoidCallback change)? themeChangeHook;
+
+Future<void> animatedThemeChange(VoidCallback change) async {
+  final hook = themeChangeHook;
+  if (hook == null) {
+    change();
+  } else {
+    await hook(change);
+  }
+}
+
+/// Bumped when the system brightness changes.
+final themeTick = ValueNotifier<int>(0);
+
+ThemeMode themeModeFrom(String s) => switch (s) { 'light' => ThemeMode.light, 'dark' => ThemeMode.dark, _ => ThemeMode.system };
+
+ThemeData buildTheme(Brightness brightness) {
+  Palette.applyBrightness(brightness);
+  final scheme = ColorScheme.fromSeed(seedColor: Palette.accent, brightness: brightness).copyWith(
     surface: Palette.background,
     primary: Palette.accent,
     onSurface: Palette.text,
@@ -27,8 +54,8 @@ ThemeData buildTheme() {
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: Palette.background,
-    fontFamily: 'Segoe UI',
-    textTheme: const TextTheme(
+    fontFamily: isFa ? 'YekanBakh' : 'Segoe UI',
+    textTheme: TextTheme(
       headlineMedium: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: Palette.text),
       titleLarge: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Palette.text),
       titleMedium: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Palette.text),
@@ -45,7 +72,7 @@ ThemeData buildTheme() {
       filled: true,
       fillColor: Palette.cardHigh,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Palette.accent, width: 1.5)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Palette.accent, width: 1.5)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -59,11 +86,11 @@ ThemeData buildTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: Palette.text,
-        side: const BorderSide(color: Palette.outline),
+        side: BorderSide(color: Palette.outline),
         shape: const StadiumBorder(),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
       ),
     ),
-    sliderTheme: const SliderThemeData(activeTrackColor: Palette.accent, thumbColor: Palette.accent, inactiveTrackColor: Palette.cardHigh),
+    sliderTheme: SliderThemeData(activeTrackColor: Palette.accent, thumbColor: Palette.accent, inactiveTrackColor: Palette.cardHigh),
   );
 }

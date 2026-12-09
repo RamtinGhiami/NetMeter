@@ -53,7 +53,9 @@ class Engine extends ChangeNotifier {
   final Set<String> _readSms = SmsReadStore.load();
 
   bool isSmsRead(SmsMessage m) => m.isRead || _readSms.contains(m.key);
-  int get unreadSmsCount => (smsMessages ?? const <SmsMessage>[]).where((m) => !isSmsRead(m)).length;
+  int get unreadSmsCount => (smsMessages ?? const <SmsMessage>[]).where((m) => !m.outgoing && !isSmsRead(m)).length;
+  List<SmsMessage> get receivedSms => [for (final m in smsMessages ?? const <SmsMessage>[]) if (!m.outgoing) m];
+  List<SmsMessage> get sentSms => [for (final m in smsMessages ?? const <SmsMessage>[]) if (m.outgoing) m];
 
   void markSmsRead(SmsMessage m) {
     if (_readSms.add(m.key)) {
@@ -64,7 +66,7 @@ class Engine extends ChangeNotifier {
 
   void markAllSmsRead() {
     final before = _readSms.length;
-    for (final m in smsMessages ?? const <SmsMessage>[]) {
+    for (final m in receivedSms) {
       _readSms.add(m.key);
     }
     if (_readSms.length != before) {

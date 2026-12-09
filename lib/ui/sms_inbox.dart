@@ -6,10 +6,13 @@ import '../core/engine.dart';
 import '../core/huawei_client.dart';
 import '../core/jalali.dart';
 import 'theme.dart';
+import 'i18n.dart';
 import 'widgets.dart';
 
 class SmsInboxCard extends StatefulWidget {
-  const SmsInboxCard({super.key, required this.engine, this.maxListHeight});
+  const SmsInboxCard({super.key, required this.engine, this.maxListHeight, this.sent = false, this.unreadOnly = false});
+  final bool sent;
+  final bool unreadOnly;
   final Engine engine;
 
   /// On the home page the list is a short scrollable box; on the SMS page it is null (the page scrolls).
@@ -42,12 +45,12 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
     } on RouterError catch (e) {
       if (e.kind == 'busy') {
         if (mounted)
-          setState(() => _error = 'Modem is busy; retrying shortly.');
+          setState(() => _error = tr('Modem is busy; retrying shortly.'));
         _retryTimer = Timer(const Duration(seconds: 5), () {
           if (mounted) _load();
         });
       } else if (mounted) {
-        setState(() => _error = e.message);
+        setState(() => _error = tr(e.message));
       }
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -58,7 +61,7 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
 
   void _showMessage(SmsMessage message) {
     final wasRead = widget.engine.isSmsRead(message);
-    widget.engine.markSmsRead(message);
+    if (!widget.sent) widget.engine.markSmsRead(message);
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -66,10 +69,10 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
           children: [
             Expanded(
               child: Text(
-                message.sender.isEmpty ? 'Unknown sender' : message.sender,
+                message.sender.isEmpty ? tr('Unknown sender') : message.sender,
               ),
             ),
-            if (!wasRead) const StatusPill('Unread', color: Palette.accent),
+            if (!wasRead) StatusPill(tr('Unread'), color: Palette.accent),
           ],
         ),
         content: SizedBox(
@@ -86,7 +89,7 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
                   const SizedBox(height: 12),
                 ],
                 SelectableText(
-                  message.content.isEmpty ? '(empty message)' : message.content,
+                  message.content.isEmpty ? tr('(empty message)') : message.content,
                 ),
               ],
             ),
@@ -95,42 +98,45 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            child: Text(tr('Close')),
           ),
         ],
       ),
     );
   }
 
+  List<SmsMessage> get _shown => widget.sent
+      ? widget.engine.sentSms
+      : [for (final m in widget.engine.receivedSms) if (!widget.unreadOnly || !widget.engine.isSmsRead(m)) m];
+
   Widget _scroll(Widget list) {
     final h = widget.maxListHeight;
     if (h == null) return list;
-    return SizedBox(
-      height: h,
-      child: Scrollbar(child: SingleChildScrollView(child: list)),
-    );
+    return WheelScrollBox(height: h, child: list);
   }
 
   @override
   Widget build(BuildContext context) => InfoCard(
-    title: 'SMS inbox',
-    icon: Icons.sms_outlined,
+    title: tr(widget.sent ? 'Sent messages' : (widget.unreadOnly ? 'Unread messages' : 'SMS inbox')),
+    icon: widget.sent ? Icons.send_outlined : Icons.sms_outlined,
     trailing: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (!widget.sent) HintIcon(tr('Hint:sms')),
+        if (!widget.sent)
         IconButton(
-          tooltip: 'Mark all as read (in this app only)',
+          tooltip: tr('Mark all as read (in this app only)'),
           onPressed: widget.engine.unreadSmsCount == 0
               ? null
               : widget.engine.markAllSmsRead,
-          icon: const Icon(
+          icon: Icon(
             Icons.done_all_rounded,
             size: 19,
             color: Palette.accent,
           ),
         ),
         IconButton(
-          tooltip: 'Read inbox',
+          tooltip: tr('Read inbox'),
           onPressed: _loading ? null : _load,
           icon: _loading
               ? const SizedBox(
@@ -138,7 +144,7 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(
+              : Icon(
                   Icons.refresh_rounded,
                   size: 19,
                   color: Palette.accent,
@@ -147,26 +153,23 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
       ],
     ),
     child: _loading && widget.engine.smsMessages == null
-        ? const Text('Reading the inbox…')
+        ? Text(tr('Reading the inbox…'))
         : (_error ?? widget.engine.smsError) != null
         ? Text(
-            (_error ?? widget.engine.smsError)!,
-            style: const TextStyle(color: Palette.warn),
+            tr((_error ?? widget.engine.smsError)!),
+            style: TextStyle(color: Palette.warn),
           )
         : widget.engine.smsMessages == null
+        ? Text(tr('Reading the inbox…'))
+        : _shown.isEmpty
         ? Text(
-            'Checking for new messages automatically. You can also refresh manually. Messages are never marked as read or deleted. SMS only works when you sign in with the modem\'s own user account from the label under the modem, not Admin.',
-            style: Theme.of(context).textTheme.bodySmall,
-          )
-        : widget.engine.smsMessages!.isEmpty
-        ? Text(
-            'No messages in the inbox.',
+            tr(widget.sent ? 'No sent messages.' : (widget.unreadOnly ? 'No unread messages.' : 'No messages in the inbox.')),
             style: Theme.of(context).textTheme.bodyMedium,
           )
         : _scroll(
             Column(
               children: [
-                for (final message in widget.engine.smsMessages!)
+                for (final message in _shown)
                   InkWell(
                     onTap: () => _showMessage(message),
                     borderRadius: BorderRadius.circular(12),
@@ -179,7 +182,9 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Icon(
-                            widget.engine.isSmsRead(message)
+                            widget.sent
+                                ? Icons.north_east_rounded
+                                : widget.engine.isSmsRead(message)
                                 ? Icons.mark_email_read_outlined
                                 : Icons.mark_email_unread_rounded,
                             size: 18,
@@ -197,7 +202,7 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
                                     Expanded(
                                       child: Text(
                                         message.sender.isEmpty
-                                            ? 'Unknown sender'
+                                            ? tr('Unknown sender')
                                             : message.sender,
                                         style: Theme.of(context)
                                             .textTheme
@@ -224,7 +229,7 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
                             ),
                           ),
                           const SizedBox(width: 4),
-                          const Icon(
+                          Icon(
                             Icons.chevron_right_rounded,
                             size: 18,
                             color: Palette.muted,

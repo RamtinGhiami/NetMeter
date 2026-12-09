@@ -24,6 +24,15 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: YekanBakh
+      fonts:
+        - asset: assets/fonts/YekanBakh-Regular.ttf
+        - asset: assets/fonts/YekanBakh-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/YekanBakh-Bold.ttf
+          weight: 700
+
   assets:
     - assets/tray_icon.ico
     - assets/dashboard.html

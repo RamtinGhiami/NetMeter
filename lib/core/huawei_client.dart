@@ -128,9 +128,13 @@ class SmsMessage {
     required this.date,
     required this.content,
     required this.isRead,
+    this.outgoing = false,
   });
   final String index, sender, date, content;
   final bool isRead;
+
+  /// Written on this modem (sent, failed or draft), not received.
+  final bool outgoing;
 
   /// Stable id of this message on the router, used to remember which ones were opened in the app.
   String get key => '$sender|$index';
@@ -699,6 +703,7 @@ class HuaweiClient {
           date: field('date'),
           content: field('content'),
           isRead: field('smstat') == '1',
+          outgoing: const {'2', '3', '4'}.contains(field('smstat')),
         ),
       );
     }

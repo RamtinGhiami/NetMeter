@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
+import 'i18n.dart';
 
 /// A rounded card with a small header (icon and title) like the dashboard tiles of a modern desktop app.
 class InfoCard extends StatelessWidget {
@@ -35,7 +36,7 @@ class InfoCard extends StatelessWidget {
                 if (icon != null) ...[Icon(icon, size: 16, color: Palette.muted), const SizedBox(width: 8)],
                 Expanded(child: Text(title!, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Palette.muted, fontWeight: FontWeight.w600))),
                 ?trailing,
-                if (onTap != null && trailing == null) const Icon(Icons.chevron_right_rounded, size: 20, color: Palette.muted),
+                if (onTap != null && trailing == null) Icon(Icons.chevron_right_rounded, size: 20, color: Palette.muted),
               ]),
             ),
           child,
@@ -55,15 +56,16 @@ class InfoCard extends StatelessWidget {
 }
 
 class StatusPill extends StatelessWidget {
-  const StatusPill(this.text, {super.key, this.color = Palette.muted});
+  const StatusPill(this.text, {super.key, Color? color}) : _color = color;
   final String text;
-  final Color color;
+  final Color? _color;
+  Color get color => _color ?? Palette.muted;
 
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
         decoration: BoxDecoration(color: color.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(99)),
-        child: Text(text, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: color)),
+        child: Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: color)),
       );
 }
 
@@ -196,9 +198,10 @@ class ToggleTile extends StatelessWidget {
 
 /// A thin bar for VRAM and similar meters.
 class MeterBar extends StatelessWidget {
-  const MeterBar({super.key, required this.fraction, this.color = Palette.accent});
+  const MeterBar({super.key, required this.fraction, Color? color}) : _color = color;
   final double fraction;
-  final Color color;
+  final Color? _color;
+  Color get color => _color ?? Palette.accent;
 
   @override
   Widget build(BuildContext context) => ClipRRect(
@@ -252,12 +255,12 @@ String formatDuration(Duration d) {
 }
 
 String formatAgo(DateTime? t, DateTime now) {
-  if (t == null) return 'never';
+  if (t == null) return tr('never');
   final d = now.difference(t);
-  if (d.inSeconds < 5) return 'just now';
-  if (d.inSeconds < 60) return '${d.inSeconds} s ago';
-  if (d.inMinutes < 60) return '${d.inMinutes} min ago';
-  return '${d.inHours} h ago';
+  if (d.inSeconds < 5) return tr('just now');
+  if (d.inSeconds < 60) return '${d.inSeconds} ${tr('s ago')}';
+  if (d.inMinutes < 60) return '${d.inMinutes} ${tr('min ago')}';
+  return '${d.inHours} ${tr('h ago')}';
 }
 
 /// A list that scrolls smoothly with the mouse wheel: each wheel step glides to its target with an ease-out curve (and steps that
@@ -314,6 +317,62 @@ class _SmoothListState extends State<SmoothList> {
       );
 }
 
+/// A fixed-height scrolling box inside a page. The mouse wheel scrolls it only while it can still move in that
+/// direction; at either end the wheel goes on to the page, so the page never gets stuck behind it.
+class WheelScrollBox extends StatefulWidget {
+  const WheelScrollBox({super.key, required this.height, required this.child});
+  final double height;
+  final Widget child;
+
+  @override
+  State<WheelScrollBox> createState() => _WheelScrollBoxState();
+}
+
+class _WheelScrollBoxState extends State<WheelScrollBox> {
+  final ScrollController _controller = ScrollController();
+  double? _target;
+  int _token = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  bool _canMove(double dy) {
+    if (!_controller.hasClients) return false;
+    final p = _controller.position;
+    final at = _target ?? p.pixels;
+    return (dy > 0 && at < p.maxScrollExtent - 0.5) || (dy < 0 && at > p.minScrollExtent + 0.5);
+  }
+
+  void _wheel(PointerScrollEvent event) {
+    final p = _controller.position;
+    final to = ((_target ?? p.pixels) + event.scrollDelta.dy * 1.4).clamp(p.minScrollExtent, p.maxScrollExtent).toDouble();
+    _target = to;
+    final mine = ++_token;
+    _controller.animateTo(to, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic).whenComplete(() {
+      if (mine == _token) _target = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: widget.height,
+        child: Listener(
+          onPointerSignal: (event) {
+            if (event is PointerScrollEvent && _canMove(event.scrollDelta.dy)) {
+              GestureBinding.instance.pointerSignalResolver.register(event, (e) => _wheel(e as PointerScrollEvent));
+            }
+          },
+          child: Scrollbar(
+            controller: _controller,
+            child: SingleChildScrollView(controller: _controller, physics: const NeverScrollableScrollPhysics(), child: widget.child),
+          ),
+        ),
+      );
+}
+
 /// A small (i) icon; hovering or tapping it explains how something works, so the page stays short.
 class HintIcon extends StatelessWidget {
   const HintIcon(this.message, {super.key});
@@ -327,9 +386,9 @@ class HintIcon extends StatelessWidget {
         waitDuration: const Duration(milliseconds: 150),
         showDuration: const Duration(seconds: 20),
         triggerMode: TooltipTriggerMode.tap,
-        child: const Padding(
+        child: Padding(
           padding: EdgeInsets.all(6),
-          child: Icon(Icons.info_outline_rounded, size: 19, color: Palette.muted),
+          child: Icon(Icons.help_outline_rounded, size: 19, color: Palette.muted),
         ),
       );
 }

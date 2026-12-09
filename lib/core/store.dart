@@ -38,6 +38,17 @@ class Config {
   int intervalSec, resetDay, quotaGb; // quotaGb 0 = no monthly allowance set
   bool autostart;
 
+  /// 'system', 'light' or 'dark'.
+  String themeMode = 'system';
+
+  /// 'en' or 'fa'.
+  String language = 'en';
+
+  /// Optional SMS API for other programs (off by default).
+  bool apiEnabled = false, apiLan = false;
+  int apiPort = 47870;
+  String apiKey = '';
+
   /// Estimate the usage of each device with short packet captures on the router (off by default).
   bool deviceSampling;
   int sampleEverySec;
@@ -53,6 +64,13 @@ class Config {
       c.intervalSec = (j['intervalSec'] ?? c.intervalSec) as int;
       c.resetDay = (j['resetDay'] ?? c.resetDay) as int;
       c.autostart = j['autostart'] ?? c.autostart;
+      c.themeMode = j['themeMode'] ?? 'system';
+      c.language = j['language'] ?? 'en';
+      c.apiEnabled = j['apiEnabled'] ?? false;
+      c.apiLan = j['apiLan'] ?? false;
+      c.apiPort = (j['apiPort'] ?? 47870) as int;
+      final k = j['apiKey'] as String?;
+      if (k != null && k.isNotEmpty) c.apiKey = unprotectSecret(k) ?? '';
       c.quotaGb = (j['quotaGb'] ?? 0) as int;
       c.deviceSampling = j['deviceSampling'] ?? false;
       c.sampleEverySec = (j['sampleEverySec'] ?? 120) as int;
@@ -71,6 +89,12 @@ class Config {
       'intervalSec': intervalSec,
       'resetDay': resetDay,
       'autostart': autostart,
+      'themeMode': themeMode,
+      'language': language,
+      'apiEnabled': apiEnabled,
+      'apiLan': apiLan,
+      'apiPort': apiPort,
+      'apiKey': apiKey.isEmpty ? '' : (protectSecret(apiKey) ?? ''),
       'quotaGb': quotaGb,
       'deviceSampling': deviceSampling,
       'sampleEverySec': sampleEverySec,

@@ -11,6 +11,7 @@ import 'home_page.dart';
 import 'settings_page.dart';
 import 'sms_page.dart';
 import 'theme.dart';
+import 'i18n.dart';
 
 /// The window: a title bar that can be dragged, the left rail with the pages, and the page itself.
 class Shell extends StatefulWidget {
@@ -52,14 +53,14 @@ class _ShellState extends State<Shell> {
     if (text == null || !mounted) return;
     widget.engine.notice = null;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(text, style: const TextStyle(color: Palette.text, fontSize: 13, height: 1.35)),
+      content: Text(text, style: TextStyle(color: Palette.text, fontSize: 13, height: 1.35)),
       behavior: SnackBarBehavior.floating,
       margin: const EdgeInsets.fromLTRB(84, 0, 14, 14),
       duration: const Duration(seconds: 6),
       backgroundColor: Palette.cardHigh,
       showCloseIcon: true,
       closeIconColor: Palette.muted,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Palette.accent, width: 1)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: Palette.accent, width: 1)),
     ));
   }
 
@@ -99,8 +100,8 @@ class _TitleBar extends StatelessWidget {
         height: 32,
         child: Row(children: [
           const Expanded(child: DragToMoveArea(child: SizedBox.expand())),
-          _caption(Icons.remove_rounded, () => windowManager.minimize(), 'Minimize'),
-          _caption(Icons.close_rounded, () => windowManager.hide(), 'Close to the tray', hover: Palette.danger),
+          _caption(Icons.remove_rounded, () => windowManager.minimize(), tr('Minimize')),
+          _caption(Icons.close_rounded, () => windowManager.hide(), tr('Close to the tray'), hover: Palette.danger),
         ]),
       );
 
@@ -121,7 +122,7 @@ class _Rail extends StatelessWidget {
   final ValueChanged<int> onSelect;
 
   // Settings sits at the bottom of the rail, the rest at the top
-  static const _bottom = 2;
+  static const _bottom = 3;
 
   Widget _item(int i) {
     final on = i == selected;
@@ -149,7 +150,7 @@ class _Rail extends StatelessWidget {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Icon(items[i].$1, size: 24, color: on ? Palette.accent : Palette.muted),
                   const SizedBox(height: 4),
-                  Text(items[i].$2, style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? Palette.text : Palette.muted), overflow: TextOverflow.ellipsis),
+                  Text(tr(items[i].$2), style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? Palette.text : Palette.muted), overflow: TextOverflow.ellipsis),
                 ]),
               ),
             ),
