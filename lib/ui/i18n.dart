@@ -159,6 +159,8 @@ const _fa = <String, String>{
   'Day or night': 'روز یا شب',
   'Unread messages': 'پیام‌های نخوانده',
   'No unread messages.': 'پیام نخوانده‌ای نیست.',
+  'Start hidden': 'شروع بی‌صدا',
+  'Only the tray icon after start-up; the window never pops up': 'بعد از روشن شدن فقط آیکون نوار وظیفه؛ پنجره باز نمی‌شود',
   'Up': 'آپلود',
   'Now: down': 'اکنون: دانلود',
   'since': 'از',

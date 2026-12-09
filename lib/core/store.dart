@@ -38,6 +38,9 @@ class Config {
   int intervalSec, resetDay, quotaGb; // quotaGb 0 = no monthly allowance set
   bool autostart;
 
+  /// When started by Windows, stay in the tray and do not open the window.
+  bool startHidden = true;
+
   /// 'system', 'light' or 'dark'.
   String themeMode = 'system';
 
@@ -64,6 +67,7 @@ class Config {
       c.intervalSec = (j['intervalSec'] ?? c.intervalSec) as int;
       c.resetDay = (j['resetDay'] ?? c.resetDay) as int;
       c.autostart = j['autostart'] ?? c.autostart;
+      c.startHidden = j['startHidden'] ?? true;
       c.themeMode = j['themeMode'] ?? 'system';
       c.language = j['language'] ?? 'en';
       c.apiEnabled = j['apiEnabled'] ?? false;
@@ -89,6 +93,7 @@ class Config {
       'intervalSec': intervalSec,
       'resetDay': resetDay,
       'autostart': autostart,
+      'startHidden': startHidden,
       'themeMode': themeMode,
       'language': language,
       'apiEnabled': apiEnabled,

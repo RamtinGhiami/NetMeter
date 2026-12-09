@@ -18,7 +18,7 @@ import 'ui/shell.dart';
 import 'ui/i18n.dart';
 import 'ui/theme.dart';
 
-const appVersion = '0.5.1';
+const appVersion = '0.5.2';
 const _instancePort = 47853; // single-instance socket (not shared with any other app)
 
 Future<void> main(List<String> args) async {
@@ -65,7 +65,9 @@ Future<void> main(List<String> args) async {
   final engine = Engine(
     demo: demo,
     version: appVersion,
-    onAutostart: (on) async {
+    onAutostart: (on, hidden) async {
+      // the start-up entry carries the flag, so it must be registered again when the choice changes
+      LaunchAtStartup.instance.setup(appName: 'NetMeterApp', appPath: Platform.resolvedExecutable, args: hidden ? const ['--minimized'] : const [], packageName: 'com.netmeter.netmeter');
       if (on) {
         await LaunchAtStartup.instance.enable();
       } else {

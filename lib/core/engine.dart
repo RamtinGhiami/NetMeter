@@ -26,7 +26,7 @@ class Engine extends ChangeNotifier {
 
   /// Demo mode: made-up data and no router connection (used for the screenshots in the README).
   final bool demo;
-  final Future<void> Function(bool on) onAutostart;
+  final Future<void> Function(bool on, bool hidden) onAutostart;
 
   late Config config;
   late Store store;
@@ -90,7 +90,7 @@ class Engine extends ChangeNotifier {
       return;
     }
     _fixInflatedPcCounters();
-    await onAutostart(config.autostart);
+    await onAutostart(config.autostart, config.startHidden);
     _restartTimer();
     unawaited(tick());
   }
@@ -151,6 +151,7 @@ class Engine extends ChangeNotifier {
     required int intervalSec,
     required int resetDay,
     required bool autostart,
+    bool startHidden = true,
     int quotaGb = 0,
     bool deviceSampling = false,
     int sampleEverySec = 120,
@@ -166,11 +167,12 @@ class Engine extends ChangeNotifier {
       ..intervalSec = intervalSec
       ..resetDay = resetDay
       ..autostart = autostart
+      ..startHidden = startHidden
       ..quotaGb = quotaGb
       ..deviceSampling = deviceSampling
       ..sampleEverySec = sampleEverySec;
     config.save();
-    await onAutostart(autostart);
+    await onAutostart(autostart, startHidden);
     _restartTimer();
     if (credentialsChanged) {
       authBlocked = false;

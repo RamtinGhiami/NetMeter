@@ -27,6 +27,7 @@ class _SettingsPageState extends State<SettingsPage> {
   late int _interval = widget.engine.config.intervalSec;
   late int _resetDay = widget.engine.config.resetDay;
   late bool _autostart = widget.engine.config.autostart;
+  late bool _startHidden = widget.engine.config.startHidden;
   late bool _sampling = widget.engine.config.deviceSampling;
   late int _sampleEvery = widget.engine.config.sampleEverySec;
   bool _show = false;
@@ -113,6 +114,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: 10),
             ToggleTile(title: tr('Start with Windows'), subtitle: tr('Runs quietly in the tray'), value: _autostart, onChanged: (v) => setState(() => _autostart = v)),
+            if (_autostart) ToggleTile(title: tr('Start hidden'), subtitle: tr('Only the tray icon after start-up; the window never pops up'), value: _startHidden, onChanged: (v) => setState(() => _startHidden = v)),
           ]),
         ),
         const SizedBox(height: 16),
@@ -122,7 +124,7 @@ class _SettingsPageState extends State<SettingsPage> {
             Expanded(
               child: FilledButton(
                 onPressed: () async {
-                  await e.applySettings(host: _host.text, username: _user.text, password: _pass.text, intervalSec: _interval, resetDay: _resetDay, autostart: _autostart, quotaGb: int.tryParse(_quota.text) ?? 0, deviceSampling: _sampling, sampleEverySec: _sampleEvery);
+                  await e.applySettings(host: _host.text, username: _user.text, password: _pass.text, intervalSec: _interval, resetDay: _resetDay, autostart: _autostart, startHidden: _startHidden, quotaGb: int.tryParse(_quota.text) ?? 0, deviceSampling: _sampling, sampleEverySec: _sampleEvery);
                   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Saved'))));
                 },
                 child: Text(tr('Save and connect')),
