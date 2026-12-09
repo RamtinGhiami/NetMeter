@@ -170,6 +170,78 @@ class DayStat {
 
 class Store {
   final Map<String, Device> devices = {};
+
+  /// Phones with a private (random) Wi-Fi address show up under a new MAC while keeping the same name.
+  /// Devices with the same name are treated as one: [alias] maps a MAC to the MAC it was merged into.
+  Map<String, dynamic> get aliases => (state['alias'] ??= <String, dynamic>{}) as Map<String, dynamic>;
+
+  static const _generic = {'android', 'iphone', 'ipad', 'localhost', 'unknown', '*', 'galaxy'};
+
+  static String _key(Device d) => (d.name.isNotEmpty ? d.name : d.hostName).trim().toLowerCase();
+
+  String canon(String mac) {
+    var m = mac;
+    for (var i = 0; i < 4 && aliases[m] != null; i++) {
+      m = aliases[m] as String;
+    }
+    return m;
+  }
+
+  /// Same-named device already known under another MAC, or null. Generic names are never merged.
+  String? sameNamed(String mac, String hostName) {
+    final k = hostName.trim().toLowerCase();
+    if (k.isEmpty || _generic.contains(k)) return null;
+    Device? best;
+    for (final d in devices.values) {
+      if (d.mac == mac || d.isLocal || _key(d) != k) continue;
+      if (best == null || d.lastSeen > best.lastSeen) best = d;
+    }
+    return best?.mac;
+  }
+
+  /// Merges [from] into [into]: history, names and first/last seen. Returns true when something changed.
+  void mergeInto(String from, String into) {
+    if (from == into) return;
+    aliases[from] = into;
+    final a = devices.remove(from), b = devices[into];
+    if (a != null && b != null) {
+      if (a.firstSeen != 0 && (b.firstSeen == 0 || a.firstSeen < b.firstSeen)) b.firstSeen = a.firstSeen;
+      if (a.lastSeen > b.lastSeen) {
+        b.lastSeen = a.lastSeen;
+        if (a.ip.isNotEmpty) b.ip = a.ip;
+      }
+      if (b.name.isEmpty) b.name = a.name;
+      if (b.category.isEmpty) b.category = a.category;
+    }
+    for (final d in days.values) {
+      final x = d.dev.remove(from);
+      if (x == null) continue;
+      final y = d.devDay(into);
+      y.rx += x.rx;
+      y.tx += x.tx;
+      y.secs += x.secs;
+    }
+  }
+
+  /// One pass over the known devices: merge those that share a name. Returns how many were merged.
+  int mergeSameNamed() {
+    var n = 0;
+    final byName = <String, List<Device>>{};
+    for (final d in devices.values) {
+      final k = _key(d);
+      if (k.isEmpty || _generic.contains(k) || d.isLocal) continue;
+      byName.putIfAbsent(k, () => []).add(d);
+    }
+    for (final g in byName.values) {
+      if (g.length < 2) continue;
+      g.sort((x, y) => y.lastSeen.compareTo(x.lastSeen));
+      for (final d in g.skip(1)) {
+        mergeInto(d.mac, g.first.mac);
+        n++;
+      }
+    }
+    return n;
+  }
   final Map<String, DayStat> days = {};
   /// Last counter values (router totals, this PC, per device), so a restart does not lose or double count anything.
   Map<String, dynamic> state = {};

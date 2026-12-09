@@ -252,13 +252,15 @@ class HomePage extends StatelessWidget {
           InfoCard(
             title: tr('Router usage by month'),
             icon: Icons.bar_chart_rounded,
-            child: SizedBox(
-              height: 140,
-              child: CustomPaint(
-                painter: _BarsPainter(engine.lastMonths(12), months: true),
-                size: Size.infinite,
-              ),
-            ),
+            child: Builder(builder: (_) {
+              final months = engine.lastMonths(12);
+              return HoverBars(
+                height: 140,
+                count: months.length,
+                painter: (g) => _BarsPainter(months, months: true, grow: g),
+                tip: (i) => '${_monthNames[months[i].$1.month - 1]} ${months[i].$1.year}: ${formatBytes(months[i].$2)}',
+              );
+            }),
           ),
           const SizedBox(height: 12),
           _topDevices(context),
@@ -386,9 +388,10 @@ String _date(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 class _BarsPainter extends CustomPainter {
-  _BarsPainter(this.data, {this.months = false});
+  _BarsPainter(this.data, {this.months = false, this.grow = const []});
   final List<(DateTime, int)> data;
   final bool months;
+  final List<double> grow;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -396,17 +399,19 @@ class _BarsPainter extends CustomPainter {
     const labelH = 16.0;
     final chartH = size.height - labelH;
     final slot = size.width / data.length;
-    final bar = Paint()..color = Palette.accent;
     final dim = Paint()..color = Palette.cardHigh;
     for (var i = 0; i < data.length; i++) {
-      final h = data[i].$2 == 0
-          ? 3.0
-          : (data[i].$2 / maxV * (chartH - 14)).clamp(3.0, chartH);
+      final g = i < grow.length ? grow[i] : 0.0;
+      final h = (data[i].$2 == 0
+              ? 3.0
+              : (data[i].$2 / maxV * (chartH - 14)).clamp(3.0, chartH)) +
+          6 * g;
+      final bw = slot * 0.64 * (1 + .22 * g);
       final rect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(i * slot + slot * 0.18, chartH - h, slot * 0.64, h),
+        Rect.fromLTWH(i * slot + (slot - bw) / 2, chartH - h, bw, h),
         const Radius.circular(4),
       );
-      canvas.drawRRect(rect, data[i].$2 == 0 ? dim : bar);
+      canvas.drawRRect(rect, data[i].$2 == 0 ? dim : Paint()..color = Palette.accent);
       if (months || i == data.length - 1 || i % 3 == 0) {
         final tp = TextPainter(
           text: TextSpan(

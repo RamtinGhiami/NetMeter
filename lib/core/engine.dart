@@ -79,6 +79,7 @@ class Engine extends ChangeNotifier {
   Future<void> start() async {
     config = Config.load();
     store = Store.load();
+    if (store.mergeSameNamed() > 0) store.save();
     if (demo) {
       seedDemo();
       config.quotaGb = 200; // shown in the screenshots; the demo never saves it
@@ -553,7 +554,7 @@ class Engine extends ChangeNotifier {
   /// proportion seen in the capture. If the capture saw almost nothing, the bytes wait for the next one.
   void _share(PcapCounter c) {
     final p = (store.state['pend'] as List?)?.cast<int>() ?? [0, 0, 0, 0];
-    final ipToMac = {for (final h in hosts) h.ip: h.mac};
+    final ipToMac = {for (final h in hosts) h.ip: store.canon(h.mac)};
     final local = store.state['localMac'] as String?;
     final dn = <String, int>{}, up = <String, int>{};
     c.down.forEach((ip, b) {
@@ -615,42 +616,50 @@ class Engine extends ChangeNotifier {
     final perDev = (store.state['dev'] as Map<String, dynamic>?) ?? {};
     final seen = <String>{};
     for (final h in list) {
-      seen.add(h.mac);
-      final isNew = !store.devices.containsKey(h.mac);
+      var mac = store.canon(h.mac);
+      if (!store.devices.containsKey(mac)) {
+        final twin = store.sameNamed(mac, h.name);
+        if (twin != null) {
+          store.mergeInto(mac, twin);
+          mac = twin;
+        }
+      }
+      seen.add(mac);
+      final isNew = !store.devices.containsKey(mac);
       final d = store.devices.putIfAbsent(
-        h.mac,
-        () => Device(h.mac)..firstSeen = ts,
+        mac,
+        () => Device(mac)..firstSeen = ts,
       );
       if (isNew && store.state['seeded'] == true)
         notice =
-            'New device on your network: ${h.name.isEmpty ? h.mac : h.name} (${h.ip})';
+            'New device on your network: ${h.name.isEmpty ? mac : h.name} (${h.ip})';
       d
         ..ip = h.ip.isNotEmpty ? h.ip : d.ip
         ..hostName = h.name.isNotEmpty ? h.name : d.hostName
         ..conn = h.conn.isNotEmpty ? h.conn : d.conn
         ..online = h.active
         ..isLocal = h.isLocal || d.isLocal;
-      if (h.isLocal) store.state['localMac'] = h.mac;
+      if (h.isLocal) store.state['localMac'] = mac;
       if (h.active) {
         d.lastSeen = ts;
-        day.devDay(h.mac).secs += dt;
+        day.devDay(mac).secs += dt;
       }
       // per-device counters: only some routers fill them in; this one reports zeros
       if (h.hasCounters && (h.rxBytes > 0 || h.txBytes > 0))
         store.state['counters'] = true;
       if (store.state['counters'] == true) {
-        final last = (perDev[h.mac] as List?)?.cast<int>();
+        final last = (perDev[mac] as List?)?.cast<int>();
         if (last != null) {
           var rx = h.rxBytes - last[0], tx = h.txBytes - last[1];
           if (rx < 0) rx = h.rxBytes;
           if (tx < 0) tx = h.txBytes;
           if (rx < _maxStep && tx < _maxStep) {
-            day.devDay(h.mac)
+            day.devDay(mac)
               ..rx += rx
               ..tx += tx;
           }
         }
-        perDev[h.mac] = [h.rxBytes, h.txBytes];
+        perDev[mac] = [h.rxBytes, h.txBytes];
       }
     }
     store.state['dev'] = perDev;

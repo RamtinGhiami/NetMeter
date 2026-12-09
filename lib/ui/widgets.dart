@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'theme.dart';
 import 'i18n.dart';
@@ -391,4 +392,111 @@ class HintIcon extends StatelessWidget {
           child: Icon(Icons.help_outline_rounded, size: 19, color: Palette.muted),
         ),
       );
+}
+
+/// Wraps a bar-chart painter (equal-width slots): every bar eases towards "grown" while the mouse is over it and
+/// back when it leaves, each on its own, so moving across bars stays smooth. [painter] receives the grow value (0..1)
+/// of every bar. A small tooltip with [tip] fades in for the hovered bar.
+class HoverBars extends StatefulWidget {
+  const HoverBars({super.key, required this.count, required this.tip, required this.painter, required this.height});
+  final int count;
+  final String Function(int index) tip;
+  final CustomPainter Function(List<double> grow) painter;
+  final double height;
+
+  @override
+  State<HoverBars> createState() => _HoverBarsState();
+}
+
+class _HoverBarsState extends State<HoverBars> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_tick);
+  List<double> _v = [];
+  int? _hover; // bar under the mouse right now
+  int? _last; // last hovered bar, for the tooltip while it fades out
+  Duration _prev = Duration.zero;
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  void _tick(Duration now) {
+    final dt = ((now - _prev).inMicroseconds / 1e6).clamp(0.0, 0.05);
+    _prev = now;
+    final k = 1 - math.exp(-dt * 14); // frame-rate independent easing
+    var moving = false;
+    setState(() {
+      for (var i = 0; i < _v.length; i++) {
+        final target = i == _hover ? 1.0 : 0.0;
+        final d = target - _v[i];
+        if (d.abs() < .002) {
+          _v[i] = target;
+        } else {
+          _v[i] += d * k;
+          moving = true;
+        }
+      }
+    });
+    if (!moving) _ticker.stop();
+  }
+
+  void _go() {
+    if (!_ticker.isActive) {
+      _prev = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_v.length != widget.count) _v = List.filled(widget.count, 0.0);
+    return SizedBox(
+      height: widget.height,
+      child: LayoutBuilder(builder: (context, c) {
+        final slot = c.maxWidth / math.max(1, widget.count);
+        final l = _last != null && _last! < widget.count ? _last : null;
+        final t = l == null ? 0.0 : _v[l];
+        return MouseRegion(
+          onHover: (e) {
+            final i = (e.localPosition.dx / slot).floor().clamp(0, widget.count - 1);
+            if (i != _hover) {
+              _hover = i;
+              _last = i;
+              _go();
+            }
+          },
+          onExit: (_) {
+            _hover = null;
+            _go();
+          },
+          child: Stack(clipBehavior: Clip.none, children: [
+            Positioned.fill(child: CustomPaint(painter: widget.painter(List.of(_v)), size: Size.infinite)),
+            if (l != null && t > 0.01)
+              Positioned(
+                left: (l * slot + slot / 2 - 60).clamp(0.0, math.max(0.0, c.maxWidth - 120)),
+                top: -2 - 4 * (1 - t),
+                width: 120,
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: t,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Palette.cardHigh,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Palette.accent.withValues(alpha: .5)),
+                        ),
+                        child: Text(widget.tip(l), maxLines: 2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        );
+      }),
+    );
+  }
 }

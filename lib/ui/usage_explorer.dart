@@ -49,7 +49,7 @@ class _UsageExplorerState extends State<UsageExplorer> {
         Text(formatBytes((v['down'] as int) + (v['up'] as int)), style: text.headlineMedium),
         Text('${tr('Down')} ${formatBytes(v['down'] as int)}   ${tr('Up')} ${formatBytes(v['up'] as int)}   ${tr('This PC')} ${formatBytes(v['pc'] as int)}', style: text.bodySmall),
         const SizedBox(height: 12),
-        SizedBox(height: 120, child: CustomPaint(painter: _Bars(bars), size: Size.infinite)),
+        HoverBars(height: 120, count: bars.length, painter: (g) => _Bars(bars, grow: g), tip: (i) => '${bars[i]['label']}: ${formatBytes(bars[i]['bytes'] as int)}'),
         if (top.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text(topIsBytes ? tr('Heaviest devices') : tr('Most active devices (connection time)'), style: text.bodySmall),
@@ -70,8 +70,9 @@ class _UsageExplorerState extends State<UsageExplorer> {
 }
 
 class _Bars extends CustomPainter {
-  _Bars(this.bars);
+  _Bars(this.bars, {this.grow = const []});
   final List<Map<String, dynamic>> bars;
+  final List<double> grow;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -80,13 +81,14 @@ class _Bars extends CustomPainter {
     const labelH = 16.0;
     final chartH = size.height - labelH;
     final slot = size.width / bars.length;
-    final bar = Paint()..color = Palette.accent;
     final dim = Paint()..color = Palette.cardHigh;
     final every = bars.length > 24 ? 5 : 3;
     for (var i = 0; i < bars.length; i++) {
       final v = bars[i]['bytes'] as int;
-      final h = v == 0 ? 3.0 : (v / maxV * (chartH - 14)).clamp(3.0, chartH);
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(i * slot + slot * 0.15, chartH - h, slot * 0.7, h), const Radius.circular(3)), v == 0 ? dim : bar);
+      final g = i < grow.length ? grow[i] : 0.0;
+      final h = (v == 0 ? 3.0 : (v / maxV * (chartH - 14)).clamp(3.0, chartH)) + 6 * g;
+      final bw = slot * 0.7 * (1 + .22 * g);
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(i * slot + (slot - bw) / 2, chartH - h, bw, h), const Radius.circular(3)), v == 0 ? dim : (Paint()..color = Palette.accent));
       if (i % every == 0) {
         final tp = TextPainter(text: TextSpan(text: bars[i]['label'] as String, style: TextStyle(color: Palette.muted, fontSize: 10)), textDirection: TextDirection.ltr)..layout();
         tp.paint(canvas, Offset(i * slot + (slot - tp.width) / 2, chartH + 3));
