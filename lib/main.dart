@@ -18,7 +18,7 @@ import 'ui/shell.dart';
 import 'ui/i18n.dart';
 import 'ui/theme.dart';
 
-const appVersion = '0.5.2';
+const appVersion = '0.5.3';
 const _instancePort = 47853; // single-instance socket (not shared with any other app)
 
 Future<void> main(List<String> args) async {
