@@ -36,7 +36,7 @@ class HomePage extends StatelessWidget {
       builder: (context) => AlertDialog(
         title: Text('${tr('Update to')} ${update.version}?'),
         content: Text(
-          tr('مودم‌یار will download and install the update, then reopen automatically.'),
+          tr('CPE5 Meter will download and install the update, then reopen automatically.'),
         ),
         actions: [
           TextButton(
@@ -80,7 +80,7 @@ class HomePage extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text('مودم‌یار', style: text.titleLarge),
+              Text('CPE5 Meter', style: text.titleLarge),
               const SizedBox(width: 10),
               Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: _statusPill())),
               IconButton(

@@ -173,7 +173,7 @@ class _SettingsPageState extends State<SettingsPage> {
         const SizedBox(height: 12),
         _ApiCard(engine: e),
         const SizedBox(height: 16),
-        Text('مودم‌یار ${e.version}. Data is kept in %APPDATA%\\NetMeter', style: text.bodySmall),
+        Text('CPE5 Meter ${e.version}. Data is kept in %APPDATA%\\NetMeter', style: text.bodySmall),
       ],
     );
   }

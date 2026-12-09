@@ -47,7 +47,7 @@ Future<void> main(List<String> args) async {
     minimumSize: Size(460, 690),
     maximumSize: Size(460, 690),
     center: true,
-    title: 'مودم‌یار',
+    title: 'CPE5 Meter',
     titleBarStyle: TitleBarStyle.hidden,
     backgroundColor: const Color(0xFF101113),
   );
@@ -129,7 +129,7 @@ class NetMeterApp extends StatelessWidget {
           final system = WidgetsBinding.instance.platformDispatcher.platformBrightness;
           final b = mode == ThemeMode.system ? system : (mode == ThemeMode.light ? Brightness.light : Brightness.dark);
           return MaterialApp(
-            title: 'مودم‌یار',
+            title: 'CPE5 Meter',
             debugShowCheckedModeBanner: false,
             locale: const Locale('en', 'US'), // numbers and dates stay English whatever the system language is
             theme: buildTheme(b),
@@ -272,9 +272,9 @@ class _TrayHost with TrayListener, WindowListener {
     trayManager.addListener(this);
     final icon = trayIconPath();
     if (File(icon).existsSync()) await trayManager.setIcon(icon);
-    await trayManager.setToolTip('مودم‌یار');
+    await trayManager.setToolTip('CPE5 Meter');
     await trayManager.setContextMenu(Menu(items: [
-      MenuItem(key: 'open', label: 'مودم‌یار'),
+      MenuItem(key: 'open', label: 'Open CPE5 Meter'),
       MenuItem(key: 'browser', label: 'Open dashboard in browser'),
       MenuItem.separator(),
       MenuItem(key: 'quit', label: 'Quit (stops recording)'),
