@@ -30,7 +30,7 @@ const _fa = <String, String>{
   'Name': 'نام',
   'Cancel': 'لغو',
   'Save': 'ذخیره',
-  'CPE5 Meter will download and install the update, then reopen automatically.': 'CPE5 Meter به‌روزرسانی را دانلود و نصب می‌کند و دوباره باز می‌شود.',
+  'مودم‌یار will download and install the update, then reopen automatically.': 'مودم‌یار به‌روزرسانی را دانلود و نصب می‌کند و دوباره باز می‌شود.',
   'Later': 'بعداً',
   'Update now': 'اکنون به‌روزرسانی',
   'Update': 'به‌روزرسانی',
