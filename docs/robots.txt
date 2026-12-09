@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ramtinghiami.github.io/NetMeter/sitemap.xml

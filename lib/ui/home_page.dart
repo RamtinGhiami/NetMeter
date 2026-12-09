@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../core/engine.dart';
@@ -7,6 +9,7 @@ import 'theme.dart';
 import 'usage_explorer.dart';
 import 'widgets.dart';
 import 'sms_inbox.dart';
+import '../core/updater.dart';
 
 /// Overview: connection state, router usage today and this period, this PC, and a 14-day chart.
 class HomePage extends StatelessWidget {
@@ -14,11 +17,52 @@ class HomePage extends StatelessWidget {
     super.key,
     required this.engine,
     required this.web,
+    required this.updater,
+    required this.installUpdate,
     required this.goTo,
   });
   final Engine engine;
   final WebServer web;
+  final AppUpdater updater;
+  final Future<void> Function(File installer) installUpdate;
   final ValueChanged<int> goTo;
+
+  Future<void> _promptUpdate(BuildContext context) async {
+    final update = updater.available;
+    if (update == null || updater.downloading) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Update to ${update.version}?'),
+        content: const Text(
+          'NetMeter will download and install the update, then reopen automatically.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Later'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Update now'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final installer = await updater.downloadInstaller();
+      await installUpdate(installer);
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(updater.error ?? 'Update failed: $e'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -36,6 +80,46 @@ class HomePage extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text('NetMeter', style: text.titleLarge)),
+              ListenableBuilder(
+                listenable: updater,
+                builder: (context, _) {
+                  if (updater.available == null) return const SizedBox.shrink();
+                  return Tooltip(
+                    message: 'Update to ${updater.available!.version}',
+                    child: TextButton.icon(
+                      onPressed: updater.downloading
+                          ? null
+                          : () => _promptUpdate(context),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      icon: updater.downloading
+                          ? SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                value: updater.progress,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.system_update_alt_rounded,
+                              size: 16,
+                            ),
+                      label: Text(
+                        updater.downloading && updater.progress != null
+                            ? '${(updater.progress! * 100).round()}%'
+                            : 'Update',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(width: 4),
               _statusPill(),
               const SizedBox(width: 6),
               IconButton(

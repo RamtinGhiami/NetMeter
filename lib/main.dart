@@ -12,10 +12,11 @@ import 'package:window_manager/window_manager.dart';
 import 'core/engine.dart';
 import 'core/platform_utils.dart';
 import 'core/web_server.dart';
+import 'core/updater.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
 
-const appVersion = '0.4.3';
+const appVersion = '0.4.4';
 const _instancePort = 47853; // single-instance socket (not shared with any other app)
 
 Future<void> main(List<String> args) async {
@@ -73,7 +74,9 @@ Future<void> main(List<String> args) async {
   await engine.start();
   final web = WebServer(engine);
   await web.start();
-  final host = _TrayHost(engine, web);
+  final updater = AppUpdater(appVersion);
+  if (!demo) updater.start();
+  final host = _TrayHost(engine, web, lock!);
   if (!demo) await host.init();
   lock.listen((client) {
     client.listen((_) => host.showWindow());
@@ -86,7 +89,7 @@ Future<void> main(List<String> args) async {
   };
 
   final shot = args.where((a) => a.startsWith('--screenshot=')).map((a) => a.substring(13)).firstOrNull;
-  runApp(RepaintBoundary(key: _shotKey, child: NetMeterApp(engine: engine, web: web, page: page)));
+  runApp(RepaintBoundary(key: _shotKey, child: NetMeterApp(engine: engine, web: web, updater: updater, installUpdate: host.installUpdate, page: page)));
   if (shot != null) unawaited(_saveScreenshot(shot));
 }
 
@@ -103,9 +106,11 @@ Future<void> _saveScreenshot(String path) async {
 }
 
 class NetMeterApp extends StatelessWidget {
-  const NetMeterApp({super.key, required this.engine, required this.web, this.page = 0});
+  const NetMeterApp({super.key, required this.engine, required this.web, required this.updater, required this.installUpdate, this.page = 0});
   final Engine engine;
   final WebServer web;
+  final AppUpdater updater;
+  final Future<void> Function(File installer) installUpdate;
   final int page;
 
   @override
@@ -114,15 +119,26 @@ class NetMeterApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         locale: const Locale('en', 'US'), // numbers and dates stay English whatever the system language is
         theme: buildTheme(),
-        home: Shell(engine: engine, web: web, initialPage: page),
+        home: Shell(engine: engine, web: web, updater: updater, installUpdate: installUpdate, initialPage: page),
       );
 }
 
 /// The tray icon and the close button: closing hides the window, the tray menu quits for real.
 class _TrayHost with TrayListener, WindowListener {
-  _TrayHost(this.engine, this.web);
+  _TrayHost(this.engine, this.web, this.instanceLock);
   final Engine engine;
   final WebServer web;
+  final ServerSocket instanceLock;
+
+  Future<void> installUpdate(File installer) async {
+    await Process.start(installer.path, const ['/SP-', '/SILENT', '/NORESTART', '/CLOSEAPPLICATIONS', '/AUTOLAUNCH'], mode: ProcessStartMode.detached);
+    await web.stop();
+    await engine.shutdown();
+    await trayManager.destroy();
+    await instanceLock.close();
+    await windowManager.setPreventClose(false);
+    exit(0);
+  }
 
   Future<void> init() async {
     windowManager.addListener(this);

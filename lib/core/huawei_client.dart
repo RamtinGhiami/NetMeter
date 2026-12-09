@@ -606,7 +606,18 @@ class HuaweiClient {
         'The router answered HTTP $status',
         'network',
       );
-    _parse(body); // raises the router's structured error response, if any
+    try {
+      _parse(body); // raises the router's structured error response, if any
+    } on RouterError catch (e) {
+      if (e.code == '100003') {
+        throw RouterError(
+          e.code,
+          'The router refused access to its SMS inbox (100003). Check that SMS is available in the router panel for this account; access can vary by model and firmware.',
+          e.kind,
+        );
+      }
+      rethrow;
+    }
     final box =
         RegExp(r'<Messages\b[^>]*>([\s\S]*?)</Messages>')
             .firstMatch(body)

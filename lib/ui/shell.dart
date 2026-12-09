@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../core/engine.dart';
 import '../core/web_server.dart';
+import '../core/updater.dart';
 import 'devices_page.dart';
 import 'home_page.dart';
 import 'settings_page.dart';
@@ -10,9 +13,11 @@ import 'theme.dart';
 
 /// The window: a title bar that can be dragged, the left rail with the pages, and the page itself.
 class Shell extends StatefulWidget {
-  const Shell({super.key, required this.engine, required this.web, this.initialPage = 0});
+  const Shell({super.key, required this.engine, required this.web, required this.updater, required this.installUpdate, this.initialPage = 0});
   final Engine engine;
   final WebServer web;
+  final AppUpdater updater;
+  final Future<void> Function(File installer) installUpdate;
   final int initialPage;
 
   @override
@@ -59,7 +64,7 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomePage(engine: widget.engine, web: widget.web, goTo: (i) => setState(() => _page = i)),
+      HomePage(engine: widget.engine, web: widget.web, updater: widget.updater, installUpdate: widget.installUpdate, goTo: (i) => setState(() => _page = i)),
       DevicesPage(engine: widget.engine),
       SettingsPage(engine: widget.engine, web: widget.web),
     ];

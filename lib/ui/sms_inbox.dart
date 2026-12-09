@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../core/engine.dart';
@@ -14,20 +16,35 @@ class SmsInboxCard extends StatefulWidget {
 }
 
 class _SmsInboxCardState extends State<SmsInboxCard> {
-  List<SmsMessage>? _messages;
   String? _error;
   bool _loading = false;
+  Timer? _retryTimer;
+
+  @override
+  void dispose() {
+    _retryTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> _load() async {
+    if (_loading) return;
+    _retryTimer?.cancel();
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final messages = await widget.engine.readSmsInbox();
-      if (mounted) setState(() => _messages = messages);
+      await widget.engine.readSmsInbox();
     } on RouterError catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (e.kind == 'busy') {
+        if (mounted)
+          setState(() => _error = 'Modem is busy; retrying shortly.');
+        _retryTimer = Timer(const Duration(seconds: 5), () {
+          if (mounted) _load();
+        });
+      } else if (mounted) {
+        setState(() => _error = e.message);
+      }
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     } finally {
@@ -95,23 +112,26 @@ class _SmsInboxCardState extends State<SmsInboxCard> {
             )
           : const Icon(Icons.refresh_rounded, size: 19, color: Palette.accent),
     ),
-    child: _loading && _messages == null
+    child: _loading && widget.engine.smsMessages == null
         ? const Text('Reading the inbox…')
-        : _error != null
-        ? Text(_error!, style: const TextStyle(color: Palette.warn))
-        : _messages == null
+        : (_error ?? widget.engine.smsError) != null
         ? Text(
-            'Press refresh to read the latest messages. Reading never marks or deletes a message.',
+            (_error ?? widget.engine.smsError)!,
+            style: const TextStyle(color: Palette.warn),
+          )
+        : widget.engine.smsMessages == null
+        ? Text(
+            'Checking for new messages automatically. You can also refresh manually. Messages are never marked as read or deleted.',
             style: Theme.of(context).textTheme.bodySmall,
           )
-        : _messages!.isEmpty
+        : widget.engine.smsMessages!.isEmpty
         ? Text(
             'No messages in the inbox.',
             style: Theme.of(context).textTheme.bodyMedium,
           )
         : Column(
             children: [
-              for (final message in _messages!)
+              for (final message in widget.engine.smsMessages!)
                 InkWell(
                   onTap: () => _showMessage(message),
                   borderRadius: BorderRadius.circular(12),

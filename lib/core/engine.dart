@@ -46,6 +46,10 @@ class Engine extends ChangeNotifier {
   String? notice;
   NetworkInterface? _pcNic;
   bool pcSupported = true;
+  List<SmsMessage>? smsMessages;
+  String? smsError;
+  DateTime? _lastSmsCheck;
+  bool _smsAccessDenied = false;
 
   Future<void> start() async {
     config = Config.load();
@@ -146,6 +150,10 @@ class Engine extends ChangeNotifier {
     if (credentialsChanged) {
       authBlocked = false;
       blockedUntil = null;
+      _smsAccessDenied = false;
+      _lastSmsCheck = null;
+      smsMessages = null;
+      smsError = null;
       _client?.close();
       _client = null;
     }
@@ -224,6 +232,8 @@ class Engine extends ChangeNotifier {
     }
 
     _polling = true;
+    _smsAccessDenied = false;
+    smsError = null;
     try {
       final client = _client ??= HuaweiClient(
         config.host,
@@ -241,8 +251,13 @@ class Engine extends ChangeNotifier {
         }
         await client.login();
       }
-      return await client.smsInbox(limit: limit);
+      final messages = await client.smsInbox(limit: limit);
+      smsMessages = messages;
+      smsError = null;
+      return messages;
     } on RouterError catch (e) {
+      smsError = e.message;
+      if (e.kind == 'forbidden') _smsAccessDenied = true;
       if (e.kind == 'auth' || e.kind == 'locked' || e.kind == 'busy') {
         authBlocked = e.kind == 'auth';
         blockedUntil = e.kind == 'locked'
@@ -365,6 +380,7 @@ class Engine extends ChangeNotifier {
       status = 'connected';
       error = null;
       lastOk = now;
+      await _autoPollSms(client, now);
       _maybeSample(now, client);
     } on RouterError catch (e) {
       error = e.message;
@@ -391,6 +407,27 @@ class Engine extends ChangeNotifier {
           _client?.close();
           _client = null;
       }
+    }
+  }
+
+  Future<void> _autoPollSms(HuaweiClient client, DateTime now) async {
+    if (_sampling ||
+        _smsAccessDenied ||
+        (_lastSmsCheck != null &&
+            now.difference(_lastSmsCheck!) < const Duration(minutes: 1))) {
+      return;
+    }
+    _lastSmsCheck = now;
+    try {
+      smsMessages = await client.smsInbox();
+      smsError = null;
+    } on RouterError catch (e) {
+      smsError = e.message;
+      if (e.kind == 'forbidden') _smsAccessDenied = true;
+      log('SMS inbox read failed (${e.kind}/${e.code}): ${e.message}');
+    } catch (e) {
+      smsError = 'Could not read the SMS inbox ($e).';
+      log('SMS inbox read failed: $e');
     }
   }
 
