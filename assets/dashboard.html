@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NetMeter</title>
+<title>CPE5 Meter</title>
 <style>
 :root{--bg:#101113;--card:#1d1f22;--high:#26292d;--line:#2e3136;--text:#edeef0;--muted:#9ba0a8;--accent:#3b8bff;--ok:#34c759;--warn:#ffb020;--bad:#ff5c5c}
 @media (prefers-color-scheme: light){:root{--bg:#f3f4f6;--card:#fff;--high:#eceef1;--line:#dcdfe4;--text:#16181b;--muted:#5d646d}}
@@ -39,62 +39,100 @@ button{cursor:pointer;background:var(--accent);color:#fff;font-weight:600;border
 .note{color:var(--muted);font-size:12.5px;margin-top:10px}
 .nav{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}.nav .sp{flex:1}.nav b{min-width:150px;text-align:center}
 .seg{background:var(--high);color:var(--muted)}.seg.on{background:var(--accent);color:#fff}.arrow{background:var(--high);color:var(--text);font-size:18px;padding:2px 14px}.arrow:disabled{opacity:.35;cursor:default}
+[dir=rtl] body{font-family:Tahoma,"Segoe UI",system-ui,sans-serif}
+[dir=rtl] th{text-align:right}[dir=rtl] .row .v{text-align:left}[dir=rtl] .big{unicode-bidi:plaintext}[dir=rtl] .dot{margin-right:0;margin-left:6px}
+.tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.tabs .sp{flex:1}
+.msgs{max-height:340px;overflow:auto;overscroll-behavior:auto}
+.msg{border-top:1px solid var(--line);padding:9px 2px}.msg:first-child{border-top:0}
+.msg .h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.msg .f{font-weight:700;direction:ltr}.msg .d{color:var(--muted);font-size:12px}
+.msg .x{white-space:pre-wrap;word-break:break-word;margin-top:3px}.msg.unread .f::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin:0 6px}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:18px;width:min(420px,92vw)}
+dialog::backdrop{background:rgba(0,0,0,.5)}dialog h3{margin:0 0 10px}dialog label{display:block;color:var(--muted);font-size:12.5px;margin:10px 0 4px}
+dialog input,dialog textarea{width:100%;font:inherit;color:var(--text);background:var(--high);border:1px solid transparent;border-radius:10px;padding:8px 10px}
+dialog textarea{min-height:110px;resize:vertical}dialog input:focus,dialog textarea:focus{outline:none;border-color:var(--accent)}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}.ghost{background:var(--high);color:var(--text)}
+.msgline{margin-top:8px;font-size:12.5px;color:var(--muted)}.msgline.bad{color:var(--bad)}.msgline.ok{color:var(--ok)}
 @media (max-width:640px){.row .n{width:100px}.hide-s{display:none}}
 </style>
 </head>
 <body>
 <main>
-<header><h1>NetMeter</h1><span class="pill" id="status">…</span><span class="pill" id="period"></span><button id="export">Export CSV</button></header>
+<header><h1>CPE5 Meter</h1><span class="pill" id="status">…</span><span class="pill" id="period"></span><button id="lang" class="ghost" title="Language">FA</button><button id="export" data-t>Export CSV</button></header>
 <div id="err" class="card" style="display:none;margin-bottom:12px"></div>
 <div class="grid">
-  <div class="card"><h2>Router, today</h2><div class="big" id="today">–</div><div class="sub" id="todaySub"></div><div class="sub" id="rate"></div></div>
-  <div class="card"><h2>This period</h2><div class="big" id="periodV">–</div><div class="sub" id="periodSub"></div></div>
-  <div class="card"><h2>This PC</h2><div class="big" id="pc">–</div><div class="sub" id="pcSub"></div></div>
-  <div class="card" id="quotaCard"><h2>Allowance</h2><div class="big" id="quota">–</div><div class="bar"><i id="quotaBar" style="width:0"></i></div><div class="sub" id="quotaSub"></div></div>
+  <div class="card"><h2 data-t>Router, today</h2><div class="big" id="today">–</div><div class="sub" id="todaySub"></div><div class="sub" id="rate"></div></div>
+  <div class="card"><h2 data-t>This period</h2><div class="big" id="periodV">–</div><div class="sub" id="periodSub"></div></div>
+  <div class="card"><h2 data-t>This PC</h2><div class="big" id="pc">–</div><div class="sub" id="pcSub"></div></div>
+  <div class="card" id="quotaCard"><h2 data-t>Allowance</h2><div class="big" id="quota">–</div><div class="bar"><i id="quotaBar" style="width:0"></i></div><div class="sub" id="quotaSub"></div></div>
 </div>
 <div class="card wide" style="margin-bottom:12px">
-  <h2>Usage by day or month</h2>
-  <div class="nav"><button class="seg on" id="mDay">Day</button><button class="seg" id="mMonth">Month</button><span class="sp"></span><button class="arrow" id="prev">&lsaquo;</button><b id="uTitle"></b><button class="arrow" id="next">&rsaquo;</button></div>
+  <h2 data-t>Usage by day or month</h2>
+  <div class="nav"><button class="seg on" id="mDay" data-t>Day</button><button class="seg" id="mMonth" data-t>Month</button><span class="sp"></span><button class="arrow" id="prev">&lsaquo;</button><b id="uTitle"></b><button class="arrow" id="next">&rsaquo;</button></div>
   <div class="big" id="uTotal">–</div><div class="sub" id="uSub"></div>
   <canvas id="uBars"></canvas>
   <div id="uTop"></div>
 </div>
 <div class="grid">
-  <div class="card"><h2>Router usage by hour, today</h2><canvas id="hourly"></canvas></div>
-  <div class="card"><h2>Router usage, last 30 days</h2><canvas id="days"></canvas></div>
+  <div class="card"><h2 data-t>Router usage by hour, today</h2><canvas id="hourly"></canvas></div>
+  <div class="card"><h2 data-t>Router usage, last 30 days</h2><canvas id="days"></canvas></div>
 </div>
 <div class="grid">
-  <div class="card wide"><h2>Router usage by month</h2><canvas id="months"></canvas></div>
+  <div class="card wide"><h2 data-t>Router usage by month</h2><canvas id="months"></canvas></div>
 </div>
 <div class="grid">
   <div class="card wide"><h2 id="topTitle">Most active devices this period</h2><div id="top"></div></div>
 </div>
+<div class="card wide" style="margin-bottom:12px">
+  <div class="tabs"><h2 data-t style="margin:0">SMS</h2><span class="sp"></span><button class="seg on" id="tRecv" data-t>Received</button><button class="seg" id="tSent" data-t>Sent</button><button id="newSms" data-t>New message</button></div>
+  <div class="msgs" id="msgs"></div>
+  <div class="note" id="smsNote"></div>
+</div>
+<dialog id="dlg"><h3 data-t>New message</h3>
+  <label data-t>Numbers (separate with commas)</label><input id="sTo" dir="ltr" placeholder="0912..., 0935...">
+  <label data-t>Message</label><textarea id="sText" maxlength="1000"></textarea>
+  <div class="msgline" id="sMsg"></div>
+  <div class="acts"><button class="ghost" id="sCancel" data-t>Cancel</button><button id="sGo" data-t>Send</button></div>
+</dialog>
 <div class="card wide">
-  <h2>Devices</h2>
-  <table><thead><tr><th></th><th>Name</th><th>Category</th><th class="hide-s">Address</th><th>Online today</th><th class="hide-s">Online this period</th><th class="hide-s" id="usageH">Usage today</th></tr></thead><tbody id="devs"></tbody></table>
+  <h2 data-t>Devices</h2>
+  <table><thead><tr><th></th><th data-t>Name</th><th data-t>Category</th><th class="hide-s" data-t>Address</th><th data-t>Online today</th><th class="hide-s" data-t>Online this period</th><th class="hide-s" id="usageH">Usage today</th></tr></thead><tbody id="devs"></tbody></table>
   <div class="note" id="note"></div>
 </div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
+const FA={'Export CSV':'خروجی CSV','Router, today':'مودم، امروز','This period':'این دوره','This PC':'این رایانه','Allowance':'سقف مصرف','Usage by day or month':'مصرف روزانه یا ماهانه','Day':'روز','Month':'ماه','Router usage by hour, today':'مصرف مودم به تفکیک ساعت، امروز','Router usage, last 30 days':'مصرف مودم، ۳۰ روز اخیر','Router usage by month':'مصرف مودم در ماه‌ها','Devices':'دستگاه‌ها','Name':'نام','Category':'دسته','Address':'نشانی','Online today':'آنلاین امروز','Online this period':'آنلاین در این دوره','SMS':'پیامک','Received':'دریافتی','Sent':'ارسالی','New message':'پیام جدید','Numbers (separate with commas)':'شماره‌ها (با کاما جدا کنید)','Message':'متن پیام','Cancel':'انصراف','Send':'ارسال','Connected':'متصل','Connecting':'در حال اتصال','Paused':'متوقف','Router unreachable':'مودم در دسترس نیست','Error':'خطا','Set up needed':'نیاز به راه‌اندازی','App not running':'برنامه اجرا نیست','Period since ':'دوره از ','Down ':'دانلود ','Up ':'آپلود ','Now: down ':'اکنون: دانلود ','/s, up ':'/s، آپلود ','Not set':'تنظیم نشده','of':'از','At this pace: ':'با این روند: ','by the end of the period':'تا پایان دوره','(over the allowance)':'(بیش از سقف)','Set a monthly allowance in the app settings to see a forecast.':'برای دیدن پیش‌بینی، سقف ماهانه را در تنظیمات برنامه بگذارید.','Heaviest devices this period':'پرمصرف‌ترین دستگاه‌ها در این دوره','Most active devices this period (connection time)':'فعال‌ترین دستگاه‌ها در این دوره (زمان اتصال)','Most active devices this period':'فعال‌ترین دستگاه‌ها در این دوره','No data yet.':'هنوز داده‌ای نیست.','Usage today':'مصرف امروز','Usage today (this PC only)':'مصرف امروز (فقط این رایانه)','this PC':'این رایانه','this period':'در این دوره','This router does not report traffic per device, so devices show connection time. This PC shows its own measured traffic.':'این مودم ترافیک هر دستگاه را گزارش نمی‌کند، پس زمان اتصال نشان داده می‌شود. این رایانه ترافیک خودش را نشان می‌دهد.','CSV files saved to ':'فایل‌های CSV ذخیره شد در ','Reading the inbox…':'در حال خواندن صندوق پیام…','No messages.':'پیامی نیست.','Sending…':'در حال ارسال…','Sent.':'ارسال شد.','Check the numbers (digits only, up to 20).':'شماره‌ها را بررسی کنید (فقط رقم، حداکثر ۲۰).','Write a message first.':'ابتدا متن پیام را بنویسید.','Failed for: ':'ناموفق برای: ','Could not send.':'ارسال نشد.','Phone':'گوشی','Computer':'رایانه','Tablet':'تبلت','TV':'تلویزیون','Console':'کنسول','Smart home':'خانهٔ هوشمند','Guest':'مهمان','Other':'سایر','Ethernet':'کابلی','Wi-Fi':'وای‌فای','Language':'زبان'};
+let lang=localStorage.getItem('lang')||((navigator.language||'').startsWith('fa')?'fa':'en');
+const t=s=>lang==='fa'&&FA[s]!=null?FA[s]:s;
+// Gregorian -> Jalali, same algorithm as the app
+function toJ(gy,gm,gd){const gdm=[0,31,59,90,120,151,181,212,243,273,304,334];const g2=gm>2?gy+1:gy;
+  let days=355666+(365*gy)+Math.floor((g2+3)/4)-Math.floor((g2+99)/100)+Math.floor((g2+399)/400)+gd+gdm[gm-1];
+  let jy=-1595+33*Math.floor(days/12053);days%=12053;jy+=4*Math.floor(days/1461);days%=1461;
+  if(days>365){jy+=Math.floor((days-1)/365);days=(days-1)%365}
+  const jm=days<186?1+Math.floor(days/31):7+Math.floor((days-186)/30);const jd=1+(days<186?days%31:(days-186)%30);return [jy,jm,jd]}
+const p2=n=>String(n).padStart(2,'0');
+function dateStr(v){const m=/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(v||'');if(!m||lang!=='fa')return v||'';
+  const j=toJ(+m[1],+m[2],+m[3]);return j[0]+'/'+p2(j[1])+'/'+p2(j[2])+(m[4]?'  '+m[4]+':'+m[5]:'')}
+function applyLang(){document.documentElement.lang=lang;document.documentElement.dir=lang==='fa'?'rtl':'ltr';$('lang').textContent=lang==='fa'?'EN':'FA';
+  document.querySelectorAll('[data-t]').forEach(e=>{if(e.dataset.en==null)e.dataset.en=e.textContent;e.textContent=t(e.dataset.en)})}
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-function bytes(b){const u=['B','KB','MB','GB','TB'];let i=0,v=b;while(v>=1024&&i<4){v/=1024;i++}return (v>=100||i==0?v.toFixed(0):v>=10?v.toFixed(1):v.toFixed(2))+' '+u[i]}
-function span(s){if(s<60)return s+'s';const m=Math.floor(s/60);return m<60?m+'m':Math.floor(m/60)+'h '+(m%60)+'m'}
+function bytes(b){const u=['B','KB','MB','GB','TB'];let i=0,v=b;while(v>=1024&&i<4){v/=1024;i++}const s=(v>=100||i==0?v.toFixed(0):v>=10?v.toFixed(1):v.toFixed(2))+' '+u[i];return lang==='fa'?'‪'+s+'‬':s}
+function span(s){const fa=lang==='fa',S=fa?'ث':'s',M=fa?'د':'m',H=fa?'س':'h';if(s<60)return s+S;const m=Math.floor(s/60);return m<60?m+M:Math.floor(m/60)+H+' '+(m%60)+M}
 function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function bars(cv,vals,labels,fmt){
   const dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;cv.width=w*dpr;cv.height=h*dpr;
   const g=cv.getContext('2d');g.scale(dpr,dpr);g.clearRect(0,0,w,h);
   const max=Math.max(1,...vals),lh=16,ch=h-lh-14,slot=w/vals.length;
-  g.fillStyle=css('--muted');g.font='11px Segoe UI, sans-serif';g.fillText('max '+fmt(max),0,10);
+  g.fillStyle=css('--muted');g.font='11px Segoe UI, sans-serif';g.textAlign=lang==='fa'?'right':'left';g.fillText((lang==='fa'?'حداکثر ':'max ')+fmt(max),lang==='fa'?w:0,10);g.textAlign='left';
   vals.forEach((v,i)=>{const bh=v?Math.max(3,v/max*ch):3;g.fillStyle=v?css('--accent'):css('--high');
     const x=i*slot+slot*.15,bw=slot*.7;g.beginPath();g.roundRect?g.roundRect(x,14+ch-bh,bw,bh,3):g.rect(x,14+ch-bh,bw,bh);g.fill();
     if(labels[i]!=null){g.fillStyle=css('--muted');g.textAlign='center';g.fillText(labels[i],x+bw/2,h-3);g.textAlign='left'}});
 }
 let state=null,editing=false,uMode='day',uOffset=0;
 async function loadUsage(){
-  const r=await fetch('/api/usage?mode='+uMode+'&offset='+uOffset,{cache:'no-store'});const u=await r.json();
+  const r=await fetch('/api/usage?mode='+uMode+'&offset='+uOffset+'&lang='+lang,{cache:'no-store'});const u=await r.json();
   $('uTitle').textContent=u.title;$('prev').disabled=!u.older;$('next').disabled=uOffset>=0;
-  $('uTotal').textContent=bytes(u.down+u.up);$('uSub').textContent='Down '+bytes(u.down)+'   Up '+bytes(u.up)+'   This PC '+bytes(u.pc);
+  $('uTotal').textContent=bytes(u.down+u.up);$('uSub').textContent=t('Down ')+bytes(u.down)+'   '+t('Up ')+bytes(u.up)+'   '+t('This PC')+' '+bytes(u.pc);
   const lab=u.bars.map((b,i)=>i%(u.bars.length>24?5:3)==0?b.label:null);bars($('uBars'),u.bars.map(b=>b.bytes),lab,bytes);
   const mx=Math.max(1,...u.top.map(t=>t.value));
   $('uTop').innerHTML=u.top.map(t=>'<div class="row"><span class="n">'+esc(t.name)+'</span><span class="b"><i style="width:'+(t.value/mx*100)+'%"></i></span><span class="v">'+(u.topIsBytes?bytes(t.value):span(t.value))+'</span></div>').join('');
@@ -103,48 +141,67 @@ function setMode(m){uMode=m;uOffset=0;$('mDay').classList.toggle('on',m=='day');
 $('mDay').onclick=()=>setMode('day');$('mMonth').onclick=()=>setMode('month');
 $('prev').onclick=()=>{uOffset--;loadUsage()};$('next').onclick=()=>{if(uOffset<0){uOffset++;loadUsage()}};
 function render(s){
-  state=s;const st=$('status');st.textContent={connected:'Connected',connecting:'Connecting',blocked:'Paused',offline:'Router unreachable',error:'Error',setup:'Set up needed'}[s.status]||s.status;
+  state=s;const st=$('status');st.textContent=t({connected:'Connected',connecting:'Connecting',blocked:'Paused',offline:'Router unreachable',error:'Error',setup:'Set up needed'}[s.status]||s.status);
   st.className='pill '+({connected:'ok',connecting:'warn',offline:'warn',blocked:'bad',error:'bad'}[s.status]||'warn');
-  $('period').textContent='Period since '+s.periodStart;
+  $('period').textContent=t('Period since ')+dateStr(s.periodStart);
   const e=$('err');e.style.display=s.status!=='connected'&&s.error?'block':'none';e.textContent=s.error||'';
-  $('today').textContent=bytes(s.today.down+s.today.up);$('todaySub').textContent='Down '+bytes(s.today.down)+'   Up '+bytes(s.today.up);
-  $('rate').textContent='Now: down '+bytes(s.rate.down)+'/s, up '+bytes(s.rate.up)+'/s';
-  $('periodV').textContent=bytes(s.period.down+s.period.up);$('periodSub').textContent='Down '+bytes(s.period.down)+'   Up '+bytes(s.period.up);
-  $('pc').textContent=bytes(s.pc.today);$('pcSub').textContent=bytes(s.pc.period)+' this period';
+  $('today').textContent=bytes(s.today.down+s.today.up);$('todaySub').textContent=t('Down ')+bytes(s.today.down)+'   '+t('Up ')+bytes(s.today.up);
+  $('rate').textContent=t('Now: down ')+bytes(s.rate.down)+t('/s, up ')+bytes(s.rate.up)+'/s';
+  $('periodV').textContent=bytes(s.period.down+s.period.up);$('periodSub').textContent=t('Down ')+bytes(s.period.down)+'   '+t('Up ')+bytes(s.period.up);
+  $('pc').textContent=bytes(s.pc.today);$('pcSub').textContent=bytes(s.pc.period)+' '+t('this period');
   const q=s.quota;
-  if(q.cap>0){$('quota').textContent=bytes(q.used)+' of '+bytes(q.cap);$('quotaBar').style.width=Math.min(100,q.used/q.cap*100)+'%';
+  if(q.cap>0){$('quota').textContent=bytes(q.used)+' '+t('of')+' '+bytes(q.cap);$('quotaBar').style.width=Math.min(100,q.used/q.cap*100)+'%';
     $('quotaBar').style.background=q.used>=q.cap?css('--bad'):q.projected>q.cap?css('--warn'):css('--accent');
-    $('quotaSub').textContent='At this pace: '+bytes(q.projected)+' by the end of the period'+(q.projected>q.cap?' (over the allowance)':'')}
-  else{$('quota').textContent='Not set';$('quotaBar').style.width='0';$('quotaSub').textContent='Set a monthly allowance in the app settings to see a forecast.'}
+    $('quotaSub').textContent=t('At this pace: ')+bytes(q.projected)+' '+t('by the end of the period')+(q.projected>q.cap?' '+t('(over the allowance)'):'')}
+  else{$('quota').textContent=t('Not set');$('quotaBar').style.width='0';$('quotaSub').textContent=t('Set a monthly allowance in the app settings to see a forecast.')}
   bars($('hourly'),s.hourly,s.hourly.map((_,i)=>i%3==0?i:null),bytes);
-  bars($('days'),s.days.map(d=>d.bytes),s.days.map((d,i)=>i%5==4||i==s.days.length-1?+d.date.slice(8):null),bytes);
+  bars($('days'),s.days.map(d=>d.bytes),s.days.map((d,i)=>i%5==4||i==s.days.length-1?(lang==='fa'?toJ(+d.date.slice(0,4),+d.date.slice(5,7),+d.date.slice(8))[2]:+d.date.slice(8)):null),bytes);
   const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  bars($('months'),s.months.map(m=>m.bytes),s.months.map(m=>MN[+m.start.slice(5,7)-1]),bytes);
-  const usage=s.perDeviceUsage;$('topTitle').textContent=usage?'Heaviest devices this period':'Most active devices this period (connection time)';
+  bars($('months'),s.months.map(m=>m.bytes),s.months.map(m=>lang==='fa'?toJ(+m.start.slice(0,4),+m.start.slice(5,7),15)[1]:MN[+m.start.slice(5,7)-1]),bytes);
+  const usage=s.perDeviceUsage;$('topTitle').textContent=t(usage?'Heaviest devices this period':'Most active devices this period (connection time)');
   const ds=s.devices.slice().sort((a,b)=>usage?b.bytesPeriod-a.bytesPeriod:b.secsPeriod-a.secsPeriod).filter(d=>(usage?d.bytesPeriod:d.secsPeriod)>0).slice(0,8);
   const mx=Math.max(1,...ds.map(d=>usage?d.bytesPeriod:d.secsPeriod));
-  $('top').innerHTML=ds.map(d=>{const v=usage?d.bytesPeriod:d.secsPeriod;return '<div class="row"><span class="n">'+esc(d.display)+'</span><span class="b"><i style="width:'+(v/mx*100)+'%"></i></span><span class="v">'+(usage?bytes(v):span(v))+'</span></div>'}).join('')||'<div class="sub">No data yet.</div>';
-  $('usageH').textContent=usage?'Usage today':'Usage today (this PC only)';
+  $('top').innerHTML=ds.map(d=>{const v=usage?d.bytesPeriod:d.secsPeriod;return '<div class="row"><span class="n">'+esc(d.display)+'</span><span class="b"><i style="width:'+(v/mx*100)+'%"></i></span><span class="v">'+(usage?bytes(v):span(v))+'</span></div>'}).join('')||'<div class="sub">'+t('No data yet.')+'</div>';
+  $('usageH').textContent=t(usage?'Usage today':'Usage today (this PC only)');
   if(!editing){
     const order=s.devices.slice().sort((a,b)=>(b.online-a.online)||a.display.localeCompare(b.display));
     $('devs').innerHTML=order.map(d=>'<tr data-mac="'+d.mac+'"><td><span class="dot'+(d.online?' on':'')+'"></span></td>'+
-      '<td><input value="'+esc(d.name)+'" placeholder="'+esc(d.host||d.mac)+'" data-f="name" maxlength="40">'+(d.local?' <span class="sub">this PC</span>':'')+'</td>'+
-      '<td><select data-f="category"><option value=""></option>'+s.categories.map(c=>'<option'+(c===d.category?' selected':'')+'>'+c+'</option>').join('')+'</select></td>'+
-      '<td class="hide-s">'+esc(d.ip)+' <span class="sub">'+esc(d.conn)+'</span></td><td>'+span(d.secsToday)+'</td><td class="hide-s">'+span(d.secsPeriod)+'</td>'+
+      '<td><input value="'+esc(d.name)+'" placeholder="'+esc(d.host||d.mac)+'" data-f="name" maxlength="40">'+(d.local?' <span class="sub">'+t('this PC')+'</span>':'')+'</td>'+
+      '<td><select data-f="category"><option value=""></option>'+s.categories.map(c=>'<option value="'+c+'"'+(c===d.category?' selected':'')+'>'+t(c)+'</option>').join('')+'</select></td>'+
+      '<td class="hide-s">'+esc(d.ip)+' <span class="sub">'+esc(t(d.conn))+'</span></td><td>'+span(d.secsToday)+'</td><td class="hide-s">'+span(d.secsPeriod)+'</td>'+
       '<td class="hide-s">'+(usage||d.local?bytes(d.bytesToday):'–')+'</td></tr>').join('');
-    $('note').textContent=usage?'':'This router does not report traffic per device, so devices show connection time. This PC shows its own measured traffic.';
+    $('note').textContent=usage?'':t('This router does not report traffic per device, so devices show connection time. This PC shows its own measured traffic.');
   }
 }
-async function load(){try{const r=await fetch('/api/state',{cache:'no-store'});render(await r.json())}catch(e){$('status').textContent='App not running';$('status').className='pill bad'}}
+async function load(){try{const r=await fetch('/api/state',{cache:'no-store'});render(await r.json())}catch(e){$('status').textContent=t('App not running');$('status').className='pill bad'}}
 document.addEventListener('focusin',e=>{if(e.target.closest('#devs'))editing=true});
 document.addEventListener('focusout',e=>{if(e.target.closest('#devs'))setTimeout(()=>{editing=false},300)});
 $('devs').addEventListener('change',async e=>{const tr=e.target.closest('tr');if(!tr)return;
   const body={mac:tr.dataset.mac,[e.target.dataset.f]:e.target.value};
   const r=await fetch('/api/device',{method:'POST',headers:{'Content-Type':'application/json','X-NetMeter':'1'},body:JSON.stringify(body)});
   editing=false;render(await r.json())});
-$('export').onclick=async()=>{const r=await fetch('/api/export',{method:'POST',headers:{'X-NetMeter':'1'}});const j=await r.json();alert('CSV files saved to '+j.folder)};
+$('export').onclick=async()=>{const r=await fetch('/api/export',{method:'POST',headers:{'X-NetMeter':'1'}});const j=await r.json();alert(t('CSV files saved to ')+j.folder)};
+let smsTab='recv',sms=null;
+async function loadSms(){try{const r=await fetch('/api/sms',{cache:'no-store'});sms=await r.json();showSms()}catch(e){}}
+function showSms(){$('tRecv').classList.toggle('on',smsTab==='recv');$('tSent').classList.toggle('on',smsTab==='sent');
+  if(!sms)return;const list=smsTab==='recv'?sms.received:sms.sent;
+  $('msgs').innerHTML=(list.map(m=>'<div class="msg'+(smsTab==='recv'&&!m.read?' unread':'')+'"><div class="h"><span class="f">'+esc(m.from)+'</span><span class="d" dir="ltr">'+esc(dateStr(m.date))+'</span></div><div class="x" dir="auto">'+esc(m.text)+'</div></div>').join(''))||'<div class="sub">'+t(sms.loaded?'No messages.':'Reading the inbox…')+'</div>';
+  $('smsNote').textContent=sms.error||''}
+$('tRecv').onclick=()=>{smsTab='recv';showSms()};$('tSent').onclick=()=>{smsTab='sent';showSms()};
+$('newSms').onclick=()=>{$('sMsg').textContent='';$('sMsg').className='msgline';$('dlg').showModal();$('sTo').focus()};
+$('sCancel').onclick=()=>$('dlg').close();
+$('sGo').onclick=async()=>{const to=$('sTo').value.trim(),text=$('sText').value.trim(),m=$('sMsg');m.className='msgline';
+  const nums=to.split(/[;,،\s]+/).filter(Boolean);
+  if(!nums.length||nums.length>20||nums.some(n=>!/^\+?[0-9]{5,15}$/.test(n))){m.textContent=t('Check the numbers (digits only, up to 20).');m.className='msgline bad';return}
+  if(!text){m.textContent=t('Write a message first.');m.className='msgline bad';return}
+  m.textContent=t('Sending…');$('sGo').disabled=true;
+  try{const r=await fetch('/api/sms/send',{method:'POST',headers:{'Content-Type':'application/json','X-NetMeter':'1'},body:JSON.stringify({to:nums.join(','),text})});const j=await r.json();
+    if(j.ok){m.textContent=t('Sent.');m.className='msgline ok';$('sText').value='';setTimeout(()=>{$('dlg').close();loadSms()},900)}
+    else{m.textContent=(j.failed&&j.failed.length?t('Failed for: ')+j.failed.join(', '):(j.error&&j.error.length>12?j.error:t('Could not send.')));m.className='msgline bad'}}
+  catch(e){m.textContent=t('Could not send.');m.className='msgline bad'}$('sGo').disabled=false};
+$('lang').onclick=()=>{lang=lang==='fa'?'en':'fa';localStorage.setItem('lang',lang);applyLang();state&&render(state);showSms();loadUsage()};
 window.addEventListener('resize',()=>state&&render(state));
-load();loadUsage();setInterval(()=>{load();loadUsage()},5000);
+applyLang();load();loadUsage();loadSms();setInterval(()=>{load();loadUsage()},5000);setInterval(loadSms,15000);
 </script>
 </body>
 </html>

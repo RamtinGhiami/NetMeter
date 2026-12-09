@@ -19,7 +19,7 @@ import 'ui/i18n.dart';
 import 'core/jalali.dart';
 import 'ui/theme.dart';
 
-const appVersion = '0.5.7';
+const appVersion = '0.5.8';
 const _instancePort = 47853; // single-instance socket (not shared with any other app)
 
 Future<void> main(List<String> args) async {
