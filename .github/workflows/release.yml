@@ -18,8 +18,8 @@ jobs:
       - name: Flutter (git clone; the runner has no unzip for flutter-action)
         shell: pwsh
         run: |
-          git clone --depth 1 --branch ${{ env.FLUTTER_VERSION }} https://github.com/flutter/flutter.git "$env:RUNNER_TEMPlutter"
-          "$env:RUNNER_TEMPlutterin" >> $env:GITHUB_PATH
+          git clone --depth 1 --branch ${{ env.FLUTTER_VERSION }} https://github.com/flutter/flutter.git "$env:RUNNER_TEMP/flutter"
+          "$env:RUNNER_TEMP/flutter/bin" >> $env:GITHUB_PATH
       - run: flutter pub get
       - run: flutter test
       - run: flutter build windows --release
