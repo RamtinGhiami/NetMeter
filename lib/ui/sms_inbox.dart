@@ -1,0 +1,184 @@
+import 'package:flutter/material.dart';
+
+import '../core/engine.dart';
+import '../core/huawei_client.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+class SmsInboxCard extends StatefulWidget {
+  const SmsInboxCard({super.key, required this.engine});
+  final Engine engine;
+
+  @override
+  State<SmsInboxCard> createState() => _SmsInboxCardState();
+}
+
+class _SmsInboxCardState extends State<SmsInboxCard> {
+  List<SmsMessage>? _messages;
+  String? _error;
+  bool _loading = false;
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final messages = await widget.engine.readSmsInbox();
+      if (mounted) setState(() => _messages = messages);
+    } on RouterError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _showMessage(SmsMessage message) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                message.sender.isEmpty ? 'Unknown sender' : message.sender,
+              ),
+            ),
+            if (!message.isRead)
+              const StatusPill('Unread', color: Palette.accent),
+          ],
+        ),
+        content: SizedBox(
+          width: 360,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (message.date.isNotEmpty) ...[
+                  Text(
+                    message.date,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                SelectableText(
+                  message.content.isEmpty ? '(empty message)' : message.content,
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => InfoCard(
+    title: 'SMS inbox',
+    icon: Icons.sms_outlined,
+    trailing: IconButton(
+      tooltip: 'Read inbox',
+      onPressed: _loading ? null : _load,
+      icon: _loading
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.refresh_rounded, size: 19, color: Palette.accent),
+    ),
+    child: _loading && _messages == null
+        ? const Text('Reading the inbox…')
+        : _error != null
+        ? Text(_error!, style: const TextStyle(color: Palette.warn))
+        : _messages == null
+        ? Text(
+            'Press refresh to read the latest messages. Reading never marks or deletes a message.',
+            style: Theme.of(context).textTheme.bodySmall,
+          )
+        : _messages!.isEmpty
+        ? Text(
+            'No messages in the inbox.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          )
+        : Column(
+            children: [
+              for (final message in _messages!)
+                InkWell(
+                  onTap: () => _showMessage(message),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 9,
+                      horizontal: 4,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          message.isRead
+                              ? Icons.mark_email_read_outlined
+                              : Icons.mark_email_unread_rounded,
+                          size: 18,
+                          color: message.isRead
+                              ? Palette.muted
+                              : Palette.accent,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      message.sender.isEmpty
+                                          ? 'Unknown sender'
+                                          : message.sender,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium,
+                                    ),
+                                  ),
+                                  if (message.date.isNotEmpty)
+                                    Text(
+                                      message.date,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                message.content,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: Palette.muted,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+  );
+}

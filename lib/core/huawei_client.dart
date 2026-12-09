@@ -26,23 +26,26 @@ String classify(String code) {
   if (const {'108001', '108002', '108006'}.contains(code)) return 'auth';
   if (const {'108007', '108010'}.contains(code)) return 'locked';
   if (const {'108003', '108005', '108009'}.contains(code)) return 'busy';
-  if (const {'100002', '125001', '125002', '125003'}.contains(code)) return 'session';
+  if (const {'100002', '125001', '125002', '125003'}.contains(code))
+    return 'session';
   if (code == '100003') return 'forbidden';
   return 'error';
 }
 
 String describe(String code) => switch (classify(code)) {
-      'auth' => 'Wrong username or password',
-      'locked' => 'Too many login attempts; the router locked logins for a few minutes',
-      'busy' => 'Another session is open on the router; sign out of its web panel',
-      'session' => 'The router session expired',
-      'forbidden' => 'This account may not use that feature',
-      _ => 'Router error ($code)',
-    };
+  'auth' => 'Wrong username or password',
+  'locked' =>
+    'Too many login attempts; the router locked logins for a few minutes',
+  'busy' => 'Another session is open on the router; sign out of its web panel',
+  'session' => 'The router session expired',
+  'forbidden' => 'This account may not use that feature',
+  _ => 'Router error ($code)',
+};
 
 // ---- SCRAM primitives (public so the unit test can check them against the router's JS) ----
 
-List<int> hmacSha256(List<int> key, List<int> message) => Hmac(sha256, key).convert(message).bytes;
+List<int> hmacSha256(List<int> key, List<int> message) =>
+    Hmac(sha256, key).convert(message).bytes;
 
 /// PBKDF2-HMAC-SHA256, one 32-byte block.
 Uint8List pbkdf2Sha256(String password, List<int> salt, int rounds) {
@@ -58,11 +61,20 @@ Uint8List pbkdf2Sha256(String password, List<int> salt, int rounds) {
   return t;
 }
 
-List<int> hexDecode(String s) => [for (var i = 0; i + 1 < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16)];
-String hexEncode(List<int> b) => b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+List<int> hexDecode(String s) => [
+  for (var i = 0; i + 1 < s.length; i += 2)
+    int.parse(s.substring(i, i + 2), radix: 16),
+];
+String hexEncode(List<int> b) =>
+    b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
 
 /// The client proof and the expected server signature for one login.
-({String proof, String serverSignature, Uint8List salted}) scram(String password, String saltHex, int rounds, String authMessage) {
+({String proof, String serverSignature, Uint8List salted}) scram(
+  String password,
+  String saltHex,
+  int rounds,
+  String authMessage,
+) {
   final salted = pbkdf2Sha256(password, hexDecode(saltHex), rounds);
   final clientKey = hmacSha256(utf8.encode('Client Key'), salted);
   final storedKey = sha256.convert(clientKey).bytes;
@@ -70,7 +82,11 @@ String hexEncode(List<int> b) => b.map((x) => x.toRadixString(16).padLeft(2, '0'
   final proof = [for (var i = 0; i < 32; i++) clientKey[i] ^ signature[i]];
   final serverKey = hmacSha256(utf8.encode('Server Key'), salted);
   final serverSignature = hmacSha256(utf8.encode(authMessage), serverKey);
-  return (proof: hexEncode(proof), serverSignature: hexEncode(serverSignature), salted: salted);
+  return (
+    proof: hexEncode(proof),
+    serverSignature: hexEncode(serverSignature),
+    salted: salted,
+  );
 }
 
 /// One device from the router's host table.
@@ -94,17 +110,58 @@ class HostRecord {
 }
 
 class WanStat {
-  WanStat({required this.totalRx, required this.totalTx, required this.downRate, required this.upRate});
+  WanStat({
+    required this.totalRx,
+    required this.totalTx,
+    required this.downRate,
+    required this.upRate,
+  });
   final int totalRx, totalTx, downRate, upRate;
 }
 
-int _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}'.trim()) ?? 0;
+class SmsMessage {
+  const SmsMessage({
+    required this.index,
+    required this.sender,
+    required this.date,
+    required this.content,
+    required this.isRead,
+  });
+  final String index, sender, date, content;
+  final bool isRead;
+}
+
+String _xmlUnescape(String value) => value.replaceAllMapped(
+  RegExp(r'&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);'),
+  (m) {
+    final entity = m[1]!;
+    if (entity.startsWith('#x'))
+      return String.fromCharCode(int.parse(entity.substring(2), radix: 16));
+    if (entity.startsWith('#'))
+      return String.fromCharCode(int.parse(entity.substring(1)));
+    return switch (entity) {
+      'amp' => '&',
+      'lt' => '<',
+      'gt' => '>',
+      'quot' => '"',
+      'apos' => "'",
+      _ => m[0]!,
+    };
+  },
+);
+
+int _int(Object? v) =>
+    v is num ? v.toInt() : int.tryParse('${v ?? ''}'.trim()) ?? 0;
 
 class HuaweiClient {
   HuaweiClient(this.host, this.username, this.password) {
     _http = HttpClient()
-      ..findProxy = ((_) => 'DIRECT') // the LAN must never go through a system proxy or VPN
-      ..badCertificateCallback = ((cert, h, port) => h == host) // the router's self-signed cert, this host only
+      ..findProxy =
+          ((_) =>
+              'DIRECT') // the LAN must never go through a system proxy or VPN
+      ..badCertificateCallback =
+          ((cert, h, port) =>
+              h == host) // the router's self-signed cert, this host only
       ..connectionTimeout = const Duration(seconds: 8)
       ..userAgent = 'NetMeter/0.2';
   }
@@ -118,7 +175,13 @@ class HuaweiClient {
 
   void close() => _http.close(force: true);
 
-  Future<(int, Map<String, String>, String)> _send(String method, String path, {String? body, String? contentType, Map<String, String>? extra}) async {
+  Future<(int, Map<String, String>, String)> _send(
+    String method,
+    String path, {
+    String? body,
+    String? contentType,
+    Map<String, String>? extra,
+  }) async {
     try {
       final req = await _http.openUrl(method, Uri.parse('$_base$path'));
       req.followRedirects = true;
@@ -129,10 +192,18 @@ class HuaweiClient {
         ..set('X-Requested-With', 'XMLHttpRequest')
         ..set('_ResponseSource', 'Broswer');
       extra?.forEach(req.headers.set);
-      if (_tokens.isNotEmpty) req.headers.set('__RequestVerificationToken', _tokens.first);
-      if (_cookies.isNotEmpty) req.headers.set('Cookie', _cookies.entries.map((e) => '${e.key}=${e.value}').join('; '));
+      if (_tokens.isNotEmpty)
+        req.headers.set('__RequestVerificationToken', _tokens.first);
+      if (_cookies.isNotEmpty)
+        req.headers.set(
+          'Cookie',
+          _cookies.entries.map((e) => '${e.key}=${e.value}').join('; '),
+        );
       if (body != null) {
-        req.headers.set('Content-Type', contentType ?? 'application/x-www-form-urlencoded; charset=UTF-8');
+        req.headers.set(
+          'Content-Type',
+          contentType ?? 'application/x-www-form-urlencoded; charset=UTF-8',
+        );
         req.add(utf8.encode(body));
       }
       final res = await req.close().timeout(const Duration(seconds: 15));
@@ -141,10 +212,15 @@ class HuaweiClient {
       for (final line in res.headers['set-cookie'] ?? const <String>[]) {
         final pair = line.split(';').first;
         final eq = pair.indexOf('=');
-        if (eq > 0) _cookies[pair.substring(0, eq).trim()] = pair.substring(eq + 1).trim();
+        if (eq > 0)
+          _cookies[pair.substring(0, eq).trim()] = pair
+              .substring(eq + 1)
+              .trim();
       }
       String? h(String n) => res.headers.value(n);
-      final one = h('__requestverificationtokenone'), two = h('__requestverificationtokentwo'), single = h('__requestverificationtoken');
+      final one = h('__requestverificationtokenone'),
+          two = h('__requestverificationtokentwo'),
+          single = h('__requestverificationtoken');
       if (one != null || single != null) {
         _tokens.clear();
         if (one != null) _tokens.add(one);
@@ -162,11 +238,18 @@ class HuaweiClient {
     } on RouterError {
       rethrow;
     } catch (e) {
-      throw RouterError('network', 'Cannot reach the router at $host (${e.runtimeType}: $e)', 'network');
+      throw RouterError(
+        'network',
+        'Cannot reach the router at $host (${e.runtimeType}: $e)',
+        'network',
+      );
     }
   }
 
-  static String _esc(String s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  static String _esc(String s) => s
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;');
 
   /// Flat XML (a response element holding simple child elements) to a map; an error element throws.
   Object _parse(String body) {
@@ -181,7 +264,8 @@ class HuaweiClient {
       return data as Object;
     }
     if (text.contains('<error>')) {
-      String? tag(String n) => RegExp('<$n>([^<]*)</$n>').firstMatch(text)?.group(1);
+      String? tag(String n) =>
+          RegExp('<$n>([^<]*)</$n>').firstMatch(text)?.group(1);
       final code = tag('code') ?? 'unknown';
       var message = describe(code);
       final wait = tag('waittime') ?? tag('tobelockedtime');
@@ -202,33 +286,68 @@ class HuaweiClient {
 
   Future<Object> get(String path) async {
     final (status, _, body) = await _send('GET', '/api/$path');
-    if (status >= 400) throw RouterError('http$status', 'The router answered HTTP $status', 'network');
+    if (status >= 400)
+      throw RouterError(
+        'http$status',
+        'The router answered HTTP $status',
+        'network',
+      );
     return _parse(body);
   }
 
   Future<Object> post(String path, Map<String, Object> fields) async {
-    final xml = '<?xml version="1.0" encoding="UTF-8"?><request>${fields.entries.map((e) => '<${e.key}>${_esc('${e.value}')}</${e.key}>').join()}</request>';
+    final xml =
+        '<?xml version="1.0" encoding="UTF-8"?><request>${fields.entries.map((e) => '<${e.key}>${_esc('${e.value}')}</${e.key}>').join()}</request>';
     final (status, _, body) = await _send('POST', '/api/$path', body: xml);
-    if (status >= 400) throw RouterError('http$status', 'The router answered HTTP $status', 'network');
+    if (status >= 400)
+      throw RouterError(
+        'http$status',
+        'The router answered HTTP $status',
+        'network',
+      );
     return _parse(body);
   }
 
   /// Turns the router's packet capture on or off (a developer feature of the web panel).
   Future<void> setCapture(bool on) async {
     final body = jsonEncode({
-      'data': {'Enable': on, 'EffectTime': 15, 'Port': 'ethwan_lan_wifi', 'OtherEffectTime': 15},
+      'data': {
+        'Enable': on,
+        'EffectTime': 15,
+        'Port': 'ethwan_lan_wifi',
+        'OtherEffectTime': 15,
+      },
     });
-    final (status, _, text) = await _send('POST', '/api/ntwk/ipcapture', body: body, contentType: 'application/json;charset=UTF-8', extra: {'_ResponseFormat': 'JSON'});
-    if (status >= 400) throw RouterError('http$status', 'The router answered HTTP $status', 'network');
+    final (status, _, text) = await _send(
+      'POST',
+      '/api/ntwk/ipcapture',
+      body: body,
+      contentType: 'application/json;charset=UTF-8',
+      extra: {'_ResponseFormat': 'JSON'},
+    );
+    if (status >= 400)
+      throw RouterError(
+        'http$status',
+        'The router answered HTTP $status',
+        'network',
+      );
     final r = _parse(text);
     if (r is Map && r['errcode'] != null && '${r['errcode']}' != '0') {
-      throw RouterError('${r['errcode']}', 'The router refused the packet capture (${r['errcode']})', 'error');
+      throw RouterError(
+        '${r['errcode']}',
+        'The router refused the packet capture (${r['errcode']})',
+        'error',
+      );
     }
   }
 
   /// Runs one packet capture of about [window] and hands the pcap bytes to [onData] as they arrive. The router stops the capture
   /// when it is switched off, which also ends the download. [abort] can end it early. The capture is always switched off again.
-  Future<void> capture(Duration window, void Function(List<int>) onData, {bool Function()? abort}) async {
+  Future<void> capture(
+    Duration window,
+    void Function(List<int>) onData, {
+    bool Function()? abort,
+  }) async {
     await setCapture(true);
     var stopped = false;
     Future<void> stop() async {
@@ -240,16 +359,29 @@ class HuaweiClient {
     }
 
     try {
-      final req = await _http.openUrl('GET', Uri.parse('$_base/api/ntwk/ipcapturestart'));
+      final req = await _http.openUrl(
+        'GET',
+        Uri.parse('$_base/api/ntwk/ipcapturestart'),
+      );
       req.headers
         ..set('Referer', '$_base/')
         ..set('Origin', _base)
         ..set('X-Requested-With', 'XMLHttpRequest')
         ..set('_ResponseSource', 'Broswer');
-      if (_tokens.isNotEmpty) req.headers.set('__RequestVerificationToken', _tokens.first);
-      if (_cookies.isNotEmpty) req.headers.set('Cookie', _cookies.entries.map((e) => '${e.key}=${e.value}').join('; '));
+      if (_tokens.isNotEmpty)
+        req.headers.set('__RequestVerificationToken', _tokens.first);
+      if (_cookies.isNotEmpty)
+        req.headers.set(
+          'Cookie',
+          _cookies.entries.map((e) => '${e.key}=${e.value}').join('; '),
+        );
       final res = await req.close();
-      if (res.statusCode != 200) throw RouterError('http${res.statusCode}', 'The capture download failed (HTTP ${res.statusCode})', 'network');
+      if (res.statusCode != 200)
+        throw RouterError(
+          'http${res.statusCode}',
+          'The capture download failed (HTTP ${res.statusCode})',
+          'network',
+        );
       final done = Completer<void>();
       final sub = res.listen(
         (c) {
@@ -271,7 +403,11 @@ class HuaweiClient {
       rethrow;
     } catch (e) {
       if (e is FormatException) rethrow;
-      throw RouterError('network', 'The packet capture failed (${e.runtimeType})', 'network');
+      throw RouterError(
+        'network',
+        'The packet capture failed (${e.runtimeType})',
+        'network',
+      );
     } finally {
       await stop();
     }
@@ -283,16 +419,21 @@ class HuaweiClient {
     } catch (_) {}
   }
 
-  Map<String, dynamic> _map(Object o) => o is Map<String, dynamic> ? o : <String, dynamic>{};
+  Map<String, dynamic> _map(Object o) =>
+      o is Map<String, dynamic> ? o : <String, dynamic>{};
 
   Future<void> _initialize() async {
     _tokens.clear();
     final (_, _, html) = await _send('GET', '/');
-    for (final m in RegExp(r'name="csrf_token"\s+content="([^"]+)"').allMatches(html)) {
+    for (final m in RegExp(
+      r'name="csrf_token"\s+content="([^"]+)"',
+    ).allMatches(html)) {
       _tokens.add(m.group(1)!);
     }
     if (_tokens.isEmpty) {
-      for (final m in RegExp(r'content="([^"]+)"\s+name="csrf_token"').allMatches(html)) {
+      for (final m in RegExp(
+        r'content="([^"]+)"\s+name="csrf_token"',
+      ).allMatches(html)) {
         _tokens.add(m.group(1)!);
       }
     }
@@ -302,35 +443,64 @@ class HuaweiClient {
   Future<({bool locked, int waitMinutes, bool loggedIn})> loginState() async {
     await _initialize();
     final s = _map(await get('user/state-login'));
-    return (locked: _int(s['lockstatus']) != 0, waitMinutes: _int(s['remainwaittime']), loggedIn: '${s['State']}' == '0');
+    return (
+      locked: _int(s['lockstatus']) != 0,
+      waitMinutes: _int(s['remainwaittime']),
+      loggedIn: '${s['State']}' == '0',
+    );
   }
 
   /// Exactly one login attempt. The caller must never retry on an `auth` error: the router counts failures and locks.
   Future<void> login() async {
-    if (password.isEmpty) throw RouterError('nopass', 'No router password is set', 'auth');
+    if (password.isEmpty)
+      throw RouterError('nopass', 'No router password is set', 'auth');
     _cookies.clear(); // the router allows one session; a stale half-finished one makes it answer 100006
     await _initialize();
-    final nonce = hexEncode(List<int>.generate(32, (_) => Random.secure().nextInt(256)));
-    final ch = _map(await post('user/challenge_login', {'username': username, 'firstnonce': nonce, 'mode': 1}));
+    final nonce = hexEncode(
+      List<int>.generate(32, (_) => Random.secure().nextInt(256)),
+    );
+    final ch = _map(
+      await post('user/challenge_login', {
+        'username': username,
+        'firstnonce': nonce,
+        'mode': 1,
+      }),
+    );
     final serverNonce = '${ch['servernonce'] ?? ''}';
     if (serverNonce.length <= nonce.length || !serverNonce.startsWith(nonce)) {
-      throw RouterError('challenge', 'The router login challenge did not verify', 'auth');
+      throw RouterError(
+        'challenge',
+        'The router login challenge did not verify',
+        'auth',
+      );
     }
     final salt = '${ch['salt'] ?? ''}';
     final rounds = _int(ch['iterations']);
-    if (salt.isEmpty || rounds < 1 || rounds > 2000000) throw RouterError('challenge', 'The router login parameters are invalid', 'auth');
+    if (salt.isEmpty || rounds < 1 || rounds > 2000000)
+      throw RouterError(
+        'challenge',
+        'The router login parameters are invalid',
+        'auth',
+      );
 
     final auth = '$nonce,$serverNonce,$serverNonce';
     final r = scram(password, salt, rounds, auth);
-    final body = <String, Object>{'clientproof': r.proof, 'finalnonce': serverNonce};
+    final body = <String, Object>{
+      'clientproof': r.proof,
+      'finalnonce': serverNonce,
+    };
     if ('${ch['newType']}' == '1') {
       final newSalt = '${ch['newSalt'] ?? ''}';
       final newRounds = _int(ch['newIterations']);
       if (newSalt.isNotEmpty && newRounds > 0) {
         final s2 = pbkdf2Sha256(password, hexDecode(newSalt), newRounds);
-        final stored = hexEncode(sha256.convert(hmacSha256(utf8.encode('Client Key'), s2)).bytes);
+        final stored = hexEncode(
+          sha256.convert(hmacSha256(utf8.encode('Client Key'), s2)).bytes,
+        );
         final server = hexEncode(hmacSha256(utf8.encode('Server Key'), s2));
-        body['hashOldNewPwd'] = sha256.convert(utf8.encode('$stored$server${r.proof}')).toString();
+        body['hashOldNewPwd'] = sha256
+            .convert(utf8.encode('$stored$server${r.proof}'))
+            .toString();
         body['newStoredKey'] = stored;
         body['newServerKey'] = server;
       }
@@ -338,7 +508,11 @@ class HuaweiClient {
     final res = _map(await post('user/authentication_login', body));
     final sig = '${res['serversignature'] ?? ''}'.toLowerCase();
     if (sig.isNotEmpty && sig != r.serverSignature) {
-      throw RouterError('signature', 'The router signature did not verify', 'auth');
+      throw RouterError(
+        'signature',
+        'The router signature did not verify',
+        'auth',
+      );
     }
     loggedIn = true;
   }
@@ -362,38 +536,109 @@ class HuaweiClient {
   }
 
   Future<List<HostRecord>> hosts() => _relogin(() async {
-        final data = await get('system/HostInfo');
-        final list = data is List ? data : (data is Map ? (data['Host'] ?? data['Hosts'] ?? const []) : const []);
-        final out = <HostRecord>[];
-        for (final item in list is List ? list : const []) {
-          if (item is! Map) continue;
-          final mac = '${item['MACAddress'] ?? ''}'.toUpperCase().replaceAll('-', ':').trim();
-          if (mac.length < 17) continue;
-          final iface = '${item['InterfaceType'] ?? ''}'.toLowerCase();
-          out.add(HostRecord(
-            mac: mac,
-            ip: '${item['IPAddress'] ?? ''}'.split(';').first.trim(),
-            name: '${item['ActualName'] ?? item['HostName'] ?? ''}'.trim(),
-            conn: iface.contains('wire') && !iface.contains('less') || iface == 'ethernet' ? 'Ethernet' : (iface.isEmpty ? '' : 'Wi-Fi'),
-            active: item['Active'] == true || '${item['Active']}'.toLowerCase() == 'true' || '${item['Active']}' == '1',
-            rxBytes: _int(item['RxKBytes']) * 1024,
-            txBytes: _int(item['TxKBytes']) * 1024,
-            downRate: _int(item['DownRate']),
-            upRate: _int(item['UpRate']),
-            hasCounters: item.containsKey('RxKBytes') || item.containsKey('TxKBytes'),
-            isLocal: item['IsLocalDevice'] == true,
-          ));
-        }
-        return out;
-      });
+    final data = await get('system/HostInfo');
+    final list = data is List
+        ? data
+        : (data is Map
+              ? (data['Host'] ?? data['Hosts'] ?? const [])
+              : const []);
+    final out = <HostRecord>[];
+    for (final item in list is List ? list : const []) {
+      if (item is! Map) continue;
+      final mac = '${item['MACAddress'] ?? ''}'
+          .toUpperCase()
+          .replaceAll('-', ':')
+          .trim();
+      if (mac.length < 17) continue;
+      final iface = '${item['InterfaceType'] ?? ''}'.toLowerCase();
+      out.add(
+        HostRecord(
+          mac: mac,
+          ip: '${item['IPAddress'] ?? ''}'.split(';').first.trim(),
+          name: '${item['ActualName'] ?? item['HostName'] ?? ''}'.trim(),
+          conn:
+              iface.contains('wire') && !iface.contains('less') ||
+                  iface == 'ethernet'
+              ? 'Ethernet'
+              : (iface.isEmpty ? '' : 'Wi-Fi'),
+          active:
+              item['Active'] == true ||
+              '${item['Active']}'.toLowerCase() == 'true' ||
+              '${item['Active']}' == '1',
+          rxBytes: _int(item['RxKBytes']) * 1024,
+          txBytes: _int(item['TxKBytes']) * 1024,
+          downRate: _int(item['DownRate']),
+          upRate: _int(item['UpRate']),
+          hasCounters:
+              item.containsKey('RxKBytes') || item.containsKey('TxKBytes'),
+          isLocal: item['IsLocalDevice'] == true,
+        ),
+      );
+    }
+    return out;
+  });
 
   Future<WanStat> wan() => _relogin(() async {
-        final t = _map(await get('monitoring/traffic-statistics'));
-        return WanStat(
-          totalRx: _int(t['TotalDownload']),
-          totalTx: _int(t['TotalUpload']),
-          downRate: _int(t['CurrentDownloadRate']),
-          upRate: _int(t['CurrentUploadRate']),
-        );
-      });
+    final t = _map(await get('monitoring/traffic-statistics'));
+    return WanStat(
+      totalRx: _int(t['TotalDownload']),
+      totalTx: _int(t['TotalUpload']),
+      downRate: _int(t['CurrentDownloadRate']),
+      upRate: _int(t['CurrentUploadRate']),
+    );
+  });
+
+  /// Read the newest inbox messages without changing their read state or deleting anything.
+  Future<List<SmsMessage>> smsInbox({int limit = 20}) => _relogin(() async {
+    final count = limit.clamp(1, 50);
+    final xml =
+        '<?xml version="1.0" encoding="UTF-8"?><request>'
+        '<PageIndex>1</PageIndex><ReadCount>$count</ReadCount><BoxType>1</BoxType>'
+        '<SortType>0</SortType><Ascending>0</Ascending><UnreadPreferred>0</UnreadPreferred></request>';
+    final (status, _, body) = await _send(
+      'POST',
+      '/api/sms/sms-list',
+      body: xml,
+    );
+    if (status >= 400)
+      throw RouterError(
+        'http$status',
+        'The router answered HTTP $status',
+        'network',
+      );
+    _parse(body); // raises the router's structured error response, if any
+    final box =
+        RegExp(r'<Messages\b[^>]*>([\s\S]*?)</Messages>')
+            .firstMatch(body)
+            ?.group(1) ??
+        '';
+    final messages = <SmsMessage>[];
+    for (final m in RegExp(
+      r'<Message\b[^>]*>([\s\S]*?)</Message>',
+    ).allMatches(box)) {
+      final item = m.group(1)!;
+      String field(String name) {
+        final raw =
+            RegExp('<$name(?:\\s[^>]*)?>([\\s\\S]*?)</$name>')
+                .firstMatch(item)
+                ?.group(1) ??
+            '';
+        final cdata = RegExp(r'^<!\[CDATA\[([\s\S]*)\]\]>$')
+            .firstMatch(raw.trim());
+        return _xmlUnescape((cdata?.group(1) ?? raw).trim());
+      }
+
+      messages.add(
+        SmsMessage(
+          index: field('Index'),
+          sender: field('Phone'),
+          date: field('Date'),
+          content: field('Content'),
+          isRead: field('Smstat') == '1',
+        ),
+      );
+      if (messages.length >= count) break;
+    }
+    return messages;
+  });
 }

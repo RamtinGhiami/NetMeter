@@ -13,7 +13,11 @@ import 'pcap.dart';
 import 'store.dart';
 import 'platform_utils.dart';
 
-const _maxStep = 50 * 1024 * 1024 * 1024; // a counter jump bigger than this between two polls is ignored
+const _maxStep =
+    50 *
+    1024 *
+    1024 *
+    1024; // a counter jump bigger than this between two polls is ignored
 const _wrap32 = 4294967296;
 
 class Engine extends ChangeNotifier {
@@ -84,27 +88,48 @@ class Engine extends ChangeNotifier {
 
   void _restartTimer() {
     _timer?.cancel();
-    _timer = Timer.periodic(Duration(seconds: config.intervalSec.clamp(10, 300)), (_) => tick());
+    _timer = Timer.periodic(
+      Duration(seconds: config.intervalSec.clamp(10, 300)),
+      (_) => tick(),
+    );
   }
 
   Future<void> shutdown() async {
     _timer?.cancel();
     store.save();
-    if (config.deviceSampling) await _client?.stopCapture(); // never leave the router capturing
+    if (config.deviceSampling)
+      await _client?.stopCapture(); // never leave the router capturing
     await _client?.logout();
     _client?.close();
   }
 
   void log(String message) {
     try {
-      File('${dataDir().path}${Platform.pathSeparator}netmeter.log').writeAsStringSync('${DateTime.now().toIso8601String()} $message\n', mode: FileMode.append);
+      File('${dataDir().path}${Platform.pathSeparator}netmeter.log')
+          .writeAsStringSync(
+            '${DateTime.now().toIso8601String()} $message\n',
+            mode: FileMode.append,
+          );
     } catch (_) {}
   }
 
   // ---- settings ----------------------------------------------------------
 
-  Future<void> applySettings({required String host, required String username, required String password, required int intervalSec, required int resetDay, required bool autostart, int quotaGb = 0, bool deviceSampling = false, int sampleEverySec = 120}) async {
-    final credentialsChanged = host != config.host || username != config.username || password != config.password;
+  Future<void> applySettings({
+    required String host,
+    required String username,
+    required String password,
+    required int intervalSec,
+    required int resetDay,
+    required bool autostart,
+    int quotaGb = 0,
+    bool deviceSampling = false,
+    int sampleEverySec = 120,
+  }) async {
+    final credentialsChanged =
+        host != config.host ||
+        username != config.username ||
+        password != config.password;
     config
       ..host = host.trim()
       ..username = username.trim()
@@ -165,6 +190,76 @@ class Engine extends ChangeNotifier {
     }
   }
 
+  /// Read the inbox on demand. Do not overlap a normal poll or packet capture, and never retry a bad password.
+  Future<List<SmsMessage>> readSmsInbox({int limit = 20}) async {
+    if (demo) return const [];
+    if (_polling || _sampling) {
+      throw RouterError(
+        'busy',
+        'The router is busy; try again in a few seconds.',
+        'busy',
+      );
+    }
+    if (config.password.isEmpty) {
+      throw RouterError(
+        'nopass',
+        'Enter the router password in Settings first.',
+        'auth',
+      );
+    }
+    if (authBlocked) {
+      throw RouterError(
+        'auth',
+        'Router login is paused. Check the credentials in Settings.',
+        'auth',
+      );
+    }
+    final now = DateTime.now();
+    if (blockedUntil != null && now.isBefore(blockedUntil!)) {
+      throw RouterError(
+        'busy',
+        'Please wait before trying the router again.',
+        'busy',
+      );
+    }
+
+    _polling = true;
+    try {
+      final client = _client ??= HuaweiClient(
+        config.host,
+        config.username,
+        config.password,
+      );
+      if (!client.loggedIn) {
+        final state = await client.loginState();
+        if (state.locked) {
+          throw RouterError(
+            '108007',
+            'The router locked logins for ${state.waitMinutes} min',
+            'locked',
+          );
+        }
+        await client.login();
+      }
+      return await client.smsInbox(limit: limit);
+    } on RouterError catch (e) {
+      if (e.kind == 'auth' || e.kind == 'locked' || e.kind == 'busy') {
+        authBlocked = e.kind == 'auth';
+        blockedUntil = e.kind == 'locked'
+            ? now.add(const Duration(minutes: 5))
+            : e.kind == 'busy'
+            ? now.add(const Duration(minutes: 1))
+            : null;
+        status = 'blocked';
+        error = e.message;
+      }
+      rethrow;
+    } finally {
+      _polling = false;
+      notifyListeners();
+    }
+  }
+
   /// This PC's own traffic, from the Windows adapter counters of the adapter that is on the router's network.
   Future<void> _ensureAdapter() async {
     try {
@@ -174,8 +269,11 @@ class Engine extends ChangeNotifier {
 
   Future<NetworkInterface?> _findAdapter() async {
     final prefix = config.host.split('.').take(3).join('.');
-    for (final nic in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
-      if (nic.addresses.any((a) => a.address.startsWith('$prefix.'))) return nic;
+    for (final nic in await NetworkInterface.list(
+      type: InternetAddressType.IPv4,
+    )) {
+      if (nic.addresses.any((a) => a.address.startsWith('$prefix.')))
+        return nic;
     }
     return null;
   }
@@ -236,7 +334,11 @@ class Engine extends ChangeNotifier {
       return;
     }
     blockedUntil = null;
-    final client = _client ??= HuaweiClient(config.host, config.username, config.password);
+    final client = _client ??= HuaweiClient(
+      config.host,
+      config.username,
+      config.password,
+    );
     var stage = 'state';
     try {
       if (!client.loggedIn) {
@@ -244,7 +346,11 @@ class Engine extends ChangeNotifier {
         notifyListeners();
         final st = await client.loginState();
         if (st.locked) {
-          throw RouterError('108007', 'The router locked logins for ${st.waitMinutes} min', 'locked');
+          throw RouterError(
+            '108007',
+            'The router locked logins for ${st.waitMinutes} min',
+            'locked',
+          );
         }
         stage = 'login';
         await client.login();
@@ -267,7 +373,8 @@ class Engine extends ChangeNotifier {
         case 'auth':
           authBlocked = true;
           status = 'blocked';
-          error = '${e.message}. Not retrying, to avoid locking the router. Check Settings.';
+          error =
+              '${e.message}. Not retrying, to avoid locking the router. Check Settings.';
           _client = null;
         case 'locked':
           blockedUntil = now.add(const Duration(minutes: 5));
@@ -307,20 +414,30 @@ class Engine extends ChangeNotifier {
 
   void _maybeSample(DateTime now, HuaweiClient client) {
     if (!config.deviceSampling || _sampling) return;
-    if (_sampleBackoffUntil != null && now.isBefore(_sampleBackoffUntil!)) return;
-    if (_lastSample != null && now.difference(_lastSample!) < Duration(seconds: config.sampleEverySec.clamp(60, 900))) return;
+    if (_sampleBackoffUntil != null && now.isBefore(_sampleBackoffUntil!))
+      return;
+    if (_lastSample != null &&
+        now.difference(_lastSample!) <
+            Duration(seconds: config.sampleEverySec.clamp(60, 900)))
+      return;
     _sampling = true;
     unawaited(_runSample(client).whenComplete(() => _sampling = false));
   }
 
   Future<void> _runSample(HuaweiClient client) async {
-    final parts = config.host.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    final parts = config.host
+        .split('.')
+        .map((e) => int.tryParse(e) ?? 0)
+        .toList();
     if (parts.length != 4) return;
-    final counter = PcapCounter(lanPrefix24: (parts[0] << 16) | (parts[1] << 8) | parts[2]);
+    final counter = PcapCounter(
+      lanPrefix24: (parts[0] << 16) | (parts[1] << 8) | parts[2],
+    );
     try {
       await client.capture(const Duration(seconds: 20), (chunk) {
         counter.add(chunk);
-        _ownDebt += (chunk.length * 1.05).round(); // a little extra for the TCP and IP headers
+        _ownDebt += (chunk.length * 1.05)
+            .round(); // a little extra for the TCP and IP headers
       }, abort: () => counter.full);
       _lastSample = DateTime.now();
       _sampleFails = 0;
@@ -328,11 +445,16 @@ class Engine extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       _sampleFails++;
-      final wait = Duration(minutes: (1 << _sampleFails.clamp(1, 5)).clamp(2, 30));
+      final wait = Duration(
+        minutes: (1 << _sampleFails.clamp(1, 5)).clamp(2, 30),
+      );
       _sampleBackoffUntil = DateTime.now().add(wait);
       _ownDebt = 0;
-      log('capture sample failed ($_sampleFails): $e; next try in ${wait.inMinutes} min');
-      if (_sampleFails == 3) notice = 'Per-device estimates are not working on this router: $e';
+      log(
+        'capture sample failed ($_sampleFails): $e; next try in ${wait.inMinutes} min',
+      );
+      if (_sampleFails == 3)
+        notice = 'Per-device estimates are not working on this router: $e';
     }
   }
 
@@ -351,16 +473,23 @@ class Engine extends ChangeNotifier {
       final mac = ipToMac[PcapCounter.ipString(ip)];
       if (mac != null && mac != local) up[mac] = (up[mac] ?? 0) + b;
     });
-    final seenDn = dn.values.fold<int>(0, (a, b) => a + b), seenUp = up.values.fold<int>(0, (a, b) => a + b);
-    if (seenDn + seenUp < 50 * 1024) return; // too little seen to tell who used it
-    var othersDn = p[0] - p[2] > 0 ? p[0] - p[2] : 0, othersUp = p[1] - p[3] > 0 ? p[1] - p[3] : 0;
+    final seenDn = dn.values.fold<int>(0, (a, b) => a + b),
+        seenUp = up.values.fold<int>(0, (a, b) => a + b);
+    if (seenDn + seenUp < 50 * 1024)
+      return; // too little seen to tell who used it
+    var othersDn = p[0] - p[2] > 0 ? p[0] - p[2] : 0,
+        othersUp = p[1] - p[3] > 0 ? p[1] - p[3] : 0;
     final day = store.day(DateTime.now());
     if (seenDn > 0) {
-      dn.forEach((mac, b) => day.devDay(mac).rx += (othersDn * b / seenDn).round());
+      dn.forEach(
+        (mac, b) => day.devDay(mac).rx += (othersDn * b / seenDn).round(),
+      );
       othersDn = 0;
     }
     if (seenUp > 0) {
-      up.forEach((mac, b) => day.devDay(mac).tx += (othersUp * b / seenUp).round());
+      up.forEach(
+        (mac, b) => day.devDay(mac).tx += (othersUp * b / seenUp).round(),
+      );
       othersUp = 0;
     }
     // a direction nobody was seen in keeps waiting; the rest of the pools is used up
@@ -370,7 +499,9 @@ class Engine extends ChangeNotifier {
 
   void _record(DateTime now, List<HostRecord> list, WanStat w) {
     final day = store.day(now);
-    final dt = _lastPoll == null ? 0 : now.difference(_lastPoll!).inSeconds.clamp(0, 120);
+    final dt = _lastPoll == null
+        ? 0
+        : now.difference(_lastPoll!).inSeconds.clamp(0, 120);
     _lastPoll = now;
     final ts = now.millisecondsSinceEpoch ~/ 1000;
 
@@ -395,8 +526,13 @@ class Engine extends ChangeNotifier {
     for (final h in list) {
       seen.add(h.mac);
       final isNew = !store.devices.containsKey(h.mac);
-      final d = store.devices.putIfAbsent(h.mac, () => Device(h.mac)..firstSeen = ts);
-      if (isNew && store.state['seeded'] == true) notice = 'New device on your network: ${h.name.isEmpty ? h.mac : h.name} (${h.ip})';
+      final d = store.devices.putIfAbsent(
+        h.mac,
+        () => Device(h.mac)..firstSeen = ts,
+      );
+      if (isNew && store.state['seeded'] == true)
+        notice =
+            'New device on your network: ${h.name.isEmpty ? h.mac : h.name} (${h.ip})';
       d
         ..ip = h.ip.isNotEmpty ? h.ip : d.ip
         ..hostName = h.name.isNotEmpty ? h.name : d.hostName
@@ -409,7 +545,8 @@ class Engine extends ChangeNotifier {
         day.devDay(h.mac).secs += dt;
       }
       // per-device counters: only some routers fill them in; this one reports zeros
-      if (h.hasCounters && (h.rxBytes > 0 || h.txBytes > 0)) store.state['counters'] = true;
+      if (h.hasCounters && (h.rxBytes > 0 || h.txBytes > 0))
+        store.state['counters'] = true;
       if (store.state['counters'] == true) {
         final last = (perDev[h.mac] as List?)?.cast<int>();
         if (last != null) {
@@ -435,14 +572,19 @@ class Engine extends ChangeNotifier {
 
   // ---- numbers for the UI ------------------------------------------------
 
-  bool get perDeviceUsage => store.state['counters'] == true || store.state['sampling'] == true;
+  bool get perDeviceUsage =>
+      store.state['counters'] == true || store.state['sampling'] == true;
 
   /// True when the per-device numbers are estimates made from short packet captures.
-  bool get estimated => store.state['counters'] != true && store.state['sampling'] == true;
+  bool get estimated =>
+      store.state['counters'] != true && store.state['sampling'] == true;
 
   /// Sum over the days from [from] (inclusive) to today.
   (int, int) sumWan(DateTime from) => _sum(from, (d) => (d.wanRx, d.wanTx));
-  (int, int) sumPc(DateTime from) => _sum(from, (d) => (capToRouter(d.pcRx, d.wanRx), capToRouter(d.pcTx, d.wanTx)));
+  (int, int) sumPc(DateTime from) => _sum(
+    from,
+    (d) => (capToRouter(d.pcRx, d.wanRx), capToRouter(d.pcTx, d.wanTx)),
+  );
 
   (int, int) _sum(DateTime from, (int, int) Function(DayStat) pick) {
     var rx = 0, tx = 0;
@@ -457,7 +599,8 @@ class Engine extends ChangeNotifier {
     return (rx, tx);
   }
 
-  DateTime get today => DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+  DateTime get today =>
+      DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
   DateTime get periodStart => Store.periodStart(today, config.resetDay);
 
   /// Router usage for the last [n] days, oldest first.
@@ -472,7 +615,8 @@ class Engine extends ChangeNotifier {
   }
 
   /// A device's numbers for the current period and for today.
-  ({int secsToday, int secsPeriod, int bytesToday, int bytesPeriod}) deviceStats(String mac) {
+  ({int secsToday, int secsPeriod, int bytesToday, int bytesPeriod})
+  deviceStats(String mac) {
     var secsPeriod = 0, bytesPeriod = 0;
     final start = dayKey(periodStart);
     store.days.forEach((k, v) {
@@ -480,7 +624,8 @@ class Engine extends ChangeNotifier {
         final dd = v.dev[mac];
         if (dd != null) {
           secsPeriod += dd.secs;
-          bytesPeriod += capToRouter(dd.rx, v.wanRx) + capToRouter(dd.tx, v.wanTx);
+          bytesPeriod +=
+              capToRouter(dd.rx, v.wanRx) + capToRouter(dd.tx, v.wanTx);
         }
       }
     });
@@ -489,7 +634,9 @@ class Engine extends ChangeNotifier {
     return (
       secsToday: t?.secs ?? 0,
       secsPeriod: secsPeriod,
-      bytesToday: capToRouter(t?.rx ?? 0, td?.wanRx ?? 0) + capToRouter(t?.tx ?? 0, td?.wanTx ?? 0),
+      bytesToday:
+          capToRouter(t?.rx ?? 0, td?.wanRx ?? 0) +
+          capToRouter(t?.tx ?? 0, td?.wanTx ?? 0),
       bytesPeriod: bytesPeriod,
     );
   }
@@ -497,7 +644,8 @@ class Engine extends ChangeNotifier {
 
 /// A PC or a device cannot use more internet than the router carried that day. The adapter counters also count traffic inside the
 /// LAN and frame overhead, so they are cut down to the router's number whenever the router has one.
-int capToRouter(int measured, int router) => router > 0 && measured > router ? router : measured;
+int capToRouter(int measured, int router) =>
+    router > 0 && measured > router ? router : measured;
 
 String formatBytes(num b) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
